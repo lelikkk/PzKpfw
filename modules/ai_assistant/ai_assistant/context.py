@@ -61,7 +61,7 @@ def describe_project(doc, selected_id: str | None = None) -> str:
 
 
 def check_findings(doc) -> str:
-    """Findings of the «Проверка по правилам ИС-2» module, if it is installed."""
+    """Findings of the «Помощник по курсовой» module, if it is installed."""
     try:
         from is2_check.rules import check
     except Exception:

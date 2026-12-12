@@ -1365,5 +1365,17 @@
   "Сохранить изменения в «{name}»?": "Änderungen an „{name}“ speichern?",
   "Сохранить изменения в проекте?": "Änderungen am Projekt speichern?",
   "Если не сохранить, правки после последнего сохранения пропадут.": "Ohne Speichern gehen die Änderungen seit dem letzten Speichern verloren.",
-  "Не сохранять": "Nicht speichern"
+  "Не сохранять": "Nicht speichern",
+  "Редактор проектов ИС-2 (.is2)": "Editor für IS-2-Projekte (.is2)",
+  "Открытый редактор моделей ИС-2: формирование СПД, декомпозиция, параметры и объекты, спецификации A-D2, матричная диаграмма. Модули добавляют проверку по правилам курсовой с отчётом в DOCX и ИИ-помощника.": "Quelloffener Editor für IS-2-Modelle: Aktionsdiagramm, Zerlegung, Parameter und Objekte, Spezifikationen A-D2, Matrixdiagramm. Module ergänzen eine Prüfung nach den Kursarbeitsregeln mit DOCX-Bericht und einen KI-Assistenten.",
+  "PzKpfw — независимая программа. Авторы — кооператив «Озеро».": "PzKpfw ist ein unabhängiges Programm. Autoren: Lake Cooperative.",
+  "Среда": "Laufzeitumgebung",
+  "Лицензия": "Lizenz",
+  "Исходный код": "Quellcode",
+  "Управление схемой": "Diagrammsteuerung",
+  "Копировать сведения": "Angaben kopieren",
+  "Страница проекта": "Projektseite",
+  "Скопировано": "Kopiert",
+  "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки, двойной щелчок по блоку — его лист.": "Ziehen — Bildlauf, Strg+0 — einpassen, Strg+1…6 — Registerkarten, Doppelklick auf einen Block — sein Blatt.",
+  "Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?": "Den Kursarbeitsbericht erstellt das Modul „Kursarbeitsassistent“. Modulverwaltung öffnen, um es zu installieren, zu aktivieren oder zu aktualisieren (Version 1.3.0 erforderlich)?"
 }

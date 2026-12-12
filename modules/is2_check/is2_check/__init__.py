@@ -1,4 +1,4 @@
-"""PzKpfw module «Проверка по правилам ИС-2».
+"""PzKpfw module «Помощник по курсовой» (id is2-check; until 1.4.0 «Проверка по правилам ИС-2»).
 
 A panel on the right: the list of findings for the open project, refreshed
 automatically after every change. Double-click a finding to see the block.
@@ -30,6 +30,7 @@ class CheckPanel:
         self.hoist = ttk.Button(frame, text="Перенести аргументы ветвей на альтернативы", command=self.hoist_arguments,
                                 state="disabled")
         self.hoist.pack(fill="x", pady=(6, 0))
+        ttk.Button(frame, text="Отчёт по курсовой в DOCX…", command=lambda: _report(api)).pack(fill="x", pady=(6, 0))
         self.summary = ttk.Label(frame, text="Откройте проект .is2.", style="Muted.TLabel", wraplength=340, justify="left")
         self.summary.pack(fill="x", pady=(8, 4))
         filters = ttk.Frame(frame)
@@ -136,7 +137,14 @@ class CheckPanel:
             self.api.select_action(finding.action_id)
 
 
+def _report(api):
+    from .report_ui import export          # python-docx and Pillow are loaded only when a report is made
+    export(api)
+
+
 def register(api):
+    from .report_ui import COMMAND
+    api.add_menu_command(COMMAND, lambda: _report(api))
     if getattr(api, "toolkit", "tk") == "qt":
         from .qt_panel import register_qt
         return register_qt(api)
@@ -145,8 +153,8 @@ def register(api):
     def build(frame):
         holder["panel"] = CheckPanel(api, frame)
 
-    handle = api.add_side_panel("Проверка по правилам ИС-2", build, button="✓ Проверка",
-                                tooltip="Проверка проекта по правилам ИС-2 и курсовой")
+    handle = api.add_side_panel("Помощник по курсовой", build, button="✓ Курсовая",
+                                tooltip="Помощник по курсовой: проверка по правилам ИС-2 и отчёт DOCX")
     panel = holder.get("panel")
     if panel is None:
         return

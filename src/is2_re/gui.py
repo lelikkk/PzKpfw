@@ -126,45 +126,6 @@ class ObjectDialog(RecordDialog):
         self.destroy()
 
 
-class ReportOptionsDialog(tk.Toplevel):
-    def __init__(self, master, topic):
-        super().__init__(master)
-        self.title(tr('Отчёт в DOCX'))
-        self.result = None
-        self.resizable(True, False)
-        self.author = tk.StringVar(value='')
-        self.group = tk.StringVar(value='ИДБ-24-17')
-        self.topic = tk.StringVar(value=topic)
-        self.sections = {key: tk.BooleanVar(value=True) for key in ('diagrams', 'forms', 'matrix', 'placeholders')}
-        body = ttk.Frame(self, padding=14)
-        body.grid(sticky='nsew')
-        for row, (label, variable) in enumerate(((tr('ФИО'), self.author), (tr('Группа'), self.group), (tr('Тема'), self.topic))):
-            ttk.Label(body, text=label).grid(row=row, column=0, sticky='w', padx=(0, 10), pady=4)
-            ttk.Entry(body, textvariable=variable, width=52).grid(row=row, column=1, sticky='ew', pady=4)
-        for row, (key, label) in enumerate((('diagrams', tr('Диаграммы декомпозиции')),
-                                            ('forms', tr('Формы A, B, D, D1, D2')),
-                                            ('matrix', tr('Матричная диаграмма')),
-                                            ('placeholders', tr('Разделы для ручного заполнения'))), start=3):
-            ttk.Checkbutton(body, text=label, variable=self.sections[key]).grid(row=row, column=0, columnspan=2, sticky='w', pady=3)
-        ttk.Label(body, text=tr('ФИО можно оставить пустым. Таблицы будут редактируемыми.'), wraplength=440).grid(row=7, column=0, columnspan=2, sticky='w', pady=(8, 0))
-        buttons = ttk.Frame(body)
-        buttons.grid(row=8, column=0, columnspan=2, sticky='e', pady=(12, 0))
-        ttk.Button(buttons, text=tr('Отмена'), command=self.destroy).pack(side='right', padx=(6, 0))
-        ttk.Button(buttons, text=tr('Продолжить'), command=self._accept).pack(side='right')
-        body.columnconfigure(1, weight=1)
-        self.transient(master)
-        self.grab_set()
-        self.bind('<Escape>', lambda _e: self.destroy())
-        self.wait_visibility()
-        self.focus_set()
-
-    def _accept(self):
-        from .docx_report import ReportOptions
-        self.result = ReportOptions(author=self.author.get(), group=self.group.get(), topic=self.topic.get(),
-                                    **{key: var.get() for key, var in self.sections.items()})
-        self.destroy()
-
-
 class JsonAttributesDialog(tk.Toplevel):
     def __init__(self, master, title: str, attributes: dict[str, str]):
         super().__init__(master)
@@ -381,25 +342,18 @@ class Is2Studio(tk.Tk):
             return
         messagebox.showinfo(tr("Экспорт"), tr("Файл создан. Это справочный экспорт PzKpfw; соответствие формам ИС-2 не проверено."), parent=self)
 
+    REPORT_COMMAND = "Отчёт по курсовой в DOCX…"      # registered by the «Помощник по курсовой» module
+
     def export_docx_report(self):
-        if self.doc is None:
-            messagebox.showinfo(tr('Экспорт'), tr('Сначала откройте проект.'), parent=self)
+        """The DOCX report lives in the «Помощник по курсовой» module (since 1.3.2)."""
+        run = getattr(self, "_module_command_runs", {}).get(self.REPORT_COMMAND)
+        if run is not None:
+            run()
             return
-        dialog = ReportOptionsDialog(self, self.doc.root.get('name', ''))
-        self.wait_window(dialog)
-        if dialog.result is None:
-            return
-        destination = filedialog.asksaveasfilename(parent=self, title=tr('Сохранить отчёт'),
-                                                    defaultextension='.docx', filetypes=[(tr('Документ Word'), '*.docx')])
-        if not destination:
-            return
-        try:
-            from .docx_report import write_docx_report
-            write_docx_report(self.doc, destination, dialog.result, source_path=self.path)
-        except (OSError, ValueError, RuntimeError, ProjectFormatError) as exc:
-            messagebox.showerror(tr('Ошибка экспорта DOCX'), str(exc), parent=self)
-            return
-        messagebox.showinfo(tr('Экспорт DOCX'), tr('Отчёт создан. Проверьте схемы, формы и заполните оставленные разделы.'), parent=self)
+        if messagebox.askyesno(tr("Отчёт в DOCX"), tr("Отчёт по курсовой формирует модуль «Помощник по курсовой». "
+                                                      "Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?"),
+                               parent=self):
+            self.show_modules()
 
     def _build_menu(self):
         menu = self._menubar = tk.Menu(self)
@@ -4738,11 +4692,10 @@ class Is2Studio(tk.Tk):
             pass
         ttk.Label(body, text=f'PzKpfw {__version__}', font=('TkDefaultFont', 18, 'bold')).pack()
         ttk.Label(body, text=tr('Редактор проектов .is2'), style='Muted.TLabel').pack(pady=(0, 12))
-        explanation = ('Независимый редактор моделей ИС-2: СПД, декомпозиция, '
-                       'параметры, объекты, спецификации и матричные формы.\n\n'
-                       'Сохранение и проверка XML, резервные копии и история правок. '
-                       'Совместимость с исходной Windows-программой ИС-2 '
-                       'ещё не подтверждена для всех проектов.')
+        explanation = (tr("Открытый редактор моделей ИС-2: формирование СПД, декомпозиция, параметры и объекты, "
+                          "спецификации A-D2, матричная диаграмма. Модули добавляют проверку по правилам курсовой с "
+                          "отчётом в DOCX и ИИ-помощника.") + '\n\n' +
+                       tr("PzKpfw — независимая программа. Авторы — кооператив «Озеро»."))
         ttk.Label(body, text=explanation, wraplength=410, justify='center').pack()
         ttk.Button(body, text=tr('Закрыть'), command=window.destroy).pack(pady=(16, 0))
         window.bind('<Escape>', lambda _event: window.destroy())
@@ -4776,6 +4729,9 @@ class Is2Studio(tk.Tk):
             except Exception as exc:  # module errors must not close the editor
                 messagebox.showerror(tr("Ошибка модуля"), f"{module.manifest.name}: {type(exc).__name__}: {exc}", parent=self)
         self.modules_menu.add_command(label=label, command=run)
+        if not hasattr(self, "_module_command_runs"):
+            self._module_command_runs = {}
+        self._module_command_runs[label] = run
 
     def module_document(self):
         return self.doc

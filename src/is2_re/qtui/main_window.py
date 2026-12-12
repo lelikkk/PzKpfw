@@ -685,16 +685,21 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, tr("Экспорт"), str(exc))
 
+    REPORT_COMMAND = "Отчёт по курсовой в DOCX…"      # registered by the «Помощник по курсовой» module
+
     def export_docx(self):
-        target, _ = QFileDialog.getSaveFileName(self, tr("Сохранить отчёт"), "", tr("Документ Word") + " (*.docx)")
-        if not target:
-            return
-        try:
-            from ..docx_report import ReportOptions, write_docx_report
-            write_docx_report(self.session.doc, target, ReportOptions(), source_path=self.session.path)
-            self.show_status(tr("Сохранено: {path}").format(path=target))
-        except Exception as exc:
-            QMessageBox.warning(self, tr("Отчёт в DOCX"), str(exc))
+        """The DOCX report is needed only for the coursework, so it lives in the «Помощник по курсовой»
+        module (since 1.3.2). This item stays where people look for it and runs the module's command."""
+        for label, run in self.dock.menu_commands():
+            if label == self.REPORT_COMMAND:
+                run()
+                return
+        answer = QMessageBox.question(
+            self, tr("Отчёт в DOCX"),
+            tr("Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, "
+               "чтобы установить, включить или обновить его (нужна версия 1.3.0)?"))
+        if answer == QMessageBox.Yes:
+            self.dock.manage_modules()
 
     def show_backups(self):
         path = self.session.path
@@ -725,6 +730,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, tr("Классический интерфейс"), str(exc))
 
     def about(self):
-        QMessageBox.about(self, tr("О программе"), f"<b>PzKpfw {__version__}</b><br>"
-                          + tr("Редактор проектов ИС-2 (.is2). Лицензия GPL-3.0.") +
-                          "<br><br>" + tr("Схема: {wheel}; перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки.").format(wheel=wheel_hint()))
+        from .about import AboutDialog
+        controls = wheel_hint(capital=True) + ". " + tr(
+            "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки, двойной щелчок по блоку — его лист.")
+        AboutDialog(self, controls).exec()

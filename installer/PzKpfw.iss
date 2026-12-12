@@ -8,7 +8,8 @@
 #endif
 
 #define AppName "PzKpfw"
-#define AppId "{{4F2B7E61-9C3A-4D8E-B5A1-6E0C2F9D7A34}"
+#define AppGuid "4F2B7E61-9C3A-4D8E-B5A1-6E0C2F9D7A34"
+#define AppId "{{" + AppGuid + "}"
 #define AppUrl "https://github.com/mcwkrsk/PzKpfw"
 #define AppUserModelId "PzKpfw.Editor"
 #define ProgId "PzKpfw.Project"
@@ -59,6 +60,9 @@ UnpackingRuntime=Unpacking the PzKpfw runtime…
 RuntimeFailed=The PzKpfw runtime could not be installed:%n%n%1%n%nCheck the internet connection and run the installer again.
 RuntimeLocked=The previous PzKpfw runtime is in use. Close PzKpfw and run the installer again.
 RemoveUserData=Also remove PzKpfw modules, settings and logs of this user?
+SameInstalled=PzKpfw %1 is already installed.%n%nReinstall it?
+OlderInstalled=PzKpfw %1 is installed.%n%nUpdate it to version %2? Projects, modules and settings are kept.
+NewerInstalled=A newer PzKpfw %1 is installed.%n%nReplace it with the older version %2?
 russian.AssociateTask=Открывать файлы .is2 в PzKpfw
 russian.FileTypeName=Проект ИС-2
 russian.DownloadingRuntime=Загрузка среды выполнения PzKpfw (около {#RuntimeDownloadMB} МБ)…
@@ -66,6 +70,9 @@ russian.UnpackingRuntime=Распаковка среды выполнения Pz
 russian.RuntimeFailed=Не удалось установить среду выполнения PzKpfw:%n%n%1%n%nПроверьте подключение к интернету и запустите установщик ещё раз.
 russian.RuntimeLocked=Предыдущая среда PzKpfw занята. Закройте PzKpfw и запустите установщик ещё раз.
 russian.RemoveUserData=Удалить также модули, настройки и журналы PzKpfw этого пользователя?
+russian.SameInstalled=PzKpfw %1 уже установлена.%n%nПереустановить её?
+russian.OlderInstalled=Установлена PzKpfw %1.%n%nОбновить до версии %2? Проекты, модули и настройки сохранятся.
+russian.NewerInstalled=Установлена более новая PzKpfw %1.%n%nЗаменить её старой версией %2?
 ukrainian.AssociateTask=Відкривати файли .is2 у PzKpfw
 ukrainian.FileTypeName=Проєкт ІС-2
 ukrainian.DownloadingRuntime=Завантаження середовища PzKpfw (близько {#RuntimeDownloadMB} МБ)…
@@ -73,6 +80,9 @@ ukrainian.UnpackingRuntime=Розпакування середовища PzKpfw�
 ukrainian.RuntimeFailed=Не вдалося встановити середовище PzKpfw:%n%n%1%n%nПеревірте підключення до інтернету й запустіть інсталятор ще раз.
 ukrainian.RuntimeLocked=Попереднє середовище PzKpfw зайняте. Закрийте PzKpfw і запустіть інсталятор ще раз.
 ukrainian.RemoveUserData=Видалити також модулі, налаштування й журнали PzKpfw цього користувача?
+ukrainian.SameInstalled=PzKpfw %1 уже встановлено.%n%nПеревстановити?
+ukrainian.OlderInstalled=Встановлено PzKpfw %1.%n%nОновити до версії %2? Проєкти, модулі й налаштування збережуться.
+ukrainian.NewerInstalled=Встановлено новішу PzKpfw %1.%n%nЗамінити її старішою версією %2?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -128,6 +138,90 @@ end;
 function ShouldLaunch: Boolean;
 begin
   Result := not HasParam('/NOLAUNCH');
+end;
+
+{ Version of an existing installation, from its uninstall entry ('' if there is none). }
+function InstalledVersion: String;
+var
+  Key: String;
+begin
+  Result := '';
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + '{' + '{#AppGuid}' + '}_is1';
+  if not RegQueryStringValue(HKCU, Key, 'DisplayVersion', Result) then
+    if not RegQueryStringValue(HKLM, Key, 'DisplayVersion', Result) then
+      Result := '';
+  Result := Trim(Result);
+end;
+
+{ Takes the leading number of S up to the next dot (1.3.1bugfix -> 1, 3, 1) and removes it from S. }
+function NextVersionNumber(var S: String): Integer;
+var
+  Digits: String;
+  P: Integer;
+begin
+  P := Pos('.', S);
+  if P = 0 then
+  begin
+    Digits := S;
+    S := '';
+  end
+  else
+  begin
+    Digits := Copy(S, 1, P - 1);
+    S := Copy(S, P + 1, Length(S));
+  end;
+  Result := 0;
+  for P := 1 to Length(Digits) do
+  begin
+    if (Digits[P] < '0') or (Digits[P] > '9') then
+      Break;
+    Result := Result * 10 + Ord(Digits[P]) - Ord('0');
+  end;
+end;
+
+{ -1, 0 or 1 like A compared with B, by up to four dotted numbers. }
+function CompareVersions(A, B: String): Integer;
+var
+  I, X, Y: Integer;
+begin
+  Result := 0;
+  for I := 1 to 4 do
+  begin
+    X := NextVersionNumber(A);
+    Y := NextVersionNumber(B);
+    if X < Y then
+    begin
+      Result := -1;
+      Exit;
+    end;
+    if X > Y then
+    begin
+      Result := 1;
+      Exit;
+    end;
+  end;
+end;
+
+{ Interactive install over an existing one: say which version is there and ask.
+  Silent runs (the program's own updates, CI) are never asked. }
+function InitializeSetup: Boolean;
+var
+  Installed: String;
+  Order: Integer;
+begin
+  Result := True;
+  if WizardSilent then
+    Exit;
+  Installed := InstalledVersion;
+  if Installed = '' then
+    Exit;
+  Order := CompareVersions(Installed, '{#AppVersion}');
+  if Order = 0 then
+    Result := MsgBox(FmtMessage(CustomMessage('SameInstalled'), [Installed]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES
+  else if Order < 0 then
+    Result := MsgBox(FmtMessage(CustomMessage('OlderInstalled'), [Installed, '{#AppVersion}']), mbConfirmation, MB_YESNO) = IDYES
+  else
+    Result := MsgBox(FmtMessage(CustomMessage('NewerInstalled'), [Installed, '{#AppVersion}']), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
 function RuntimeDir: String;

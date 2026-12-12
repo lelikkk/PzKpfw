@@ -1365,5 +1365,17 @@
   "Сохранить изменения в «{name}»?": "Save changes to \"{name}\"?",
   "Сохранить изменения в проекте?": "Save changes to the project?",
   "Если не сохранить, правки после последнего сохранения пропадут.": "If you don't save, changes since the last save will be lost.",
-  "Не сохранять": "Don't save"
+  "Не сохранять": "Don't save",
+  "Редактор проектов ИС-2 (.is2)": "IS-2 project editor (.is2)",
+  "Открытый редактор моделей ИС-2: формирование СПД, декомпозиция, параметры и объекты, спецификации A-D2, матричная диаграмма. Модули добавляют проверку по правилам курсовой с отчётом в DOCX и ИИ-помощника.": "Open-source editor of IS-2 models: action diagram, decomposition, parameters and objects, specifications A-D2, matrix diagram. Modules add a coursework rules check with a DOCX report and an AI assistant.",
+  "PzKpfw — независимая программа. Авторы — кооператив «Озеро».": "PzKpfw is an independent program. Authors: the Lake Cooperative.",
+  "Среда": "Runtime",
+  "Лицензия": "Licence",
+  "Исходный код": "Source code",
+  "Управление схемой": "Diagram controls",
+  "Копировать сведения": "Copy details",
+  "Страница проекта": "Project page",
+  "Скопировано": "Copied",
+  "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки, двойной щелчок по блоку — его лист.": "Drag — scroll, Ctrl+0 — fit, Ctrl+1…6 — tabs, double-click a block — its sheet.",
+  "Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?": "The coursework report is made by the “Coursework assistant” module. Open the module manager to install, enable or update it (version 1.3.0 is needed)?"
 }

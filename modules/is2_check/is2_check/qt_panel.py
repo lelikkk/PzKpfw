@@ -32,11 +32,16 @@ class CheckPanel:
         top.addWidget(self.auto)
         top.addStretch(1)
         layout.addLayout(top)
-        self.hoist = QPushButton("Перенести аргументы ветвей на альтернативы")
+        report = QPushButton("Отчёт по курсовой в DOCX…")
+        report.setToolTip("Отчёт по курсовой в DOCX по образцу: титульный лист, листы декомпозиции, формы A–D2, "
+                          "схема данных, матричная диаграмма в приложении")
+        report.clicked.connect(self.report)
+        self.hoist = QPushButton("Перенести аргументы ветвей")
         self.hoist.setToolTip(HOIST_TOOLTIP)
         self.hoist.clicked.connect(self.hoist_arguments)
         self.hoist.setEnabled(False)
         layout.addWidget(self.hoist)
+        layout.addWidget(report)
         self.summary = QLabel("Откройте проект .is2.")
         self.summary.setWordWrap(True)
         self.summary.setProperty("muted", True)
@@ -117,6 +122,10 @@ class CheckPanel:
                                 lambda d: hoist_branch_arguments(d.root))
         self.run()
 
+    def report(self):
+        from .report_ui import export          # python-docx and Pillow are loaded only when a report is made
+        export(self.api)
+
     def _open(self, item, _column=0):
         ident = item.data(0, Qt.UserRole)
         if ident:
@@ -129,8 +138,8 @@ def register_qt(api):
     def build(frame):
         holder["panel"] = CheckPanel(api, frame)
 
-    handle = api.add_side_panel("Проверка по правилам ИС-2", build, button="✓ Проверка",
-                                tooltip="Проверка проекта по правилам ИС-2 и курсовой")
+    handle = api.add_side_panel("Помощник по курсовой", build, button="✓ Курсовая",
+                                tooltip="Помощник по курсовой: проверка по правилам ИС-2 и отчёт DOCX")
     panel = holder.get("panel")
     if panel is None:
         return

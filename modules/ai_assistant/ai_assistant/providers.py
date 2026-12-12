@@ -42,9 +42,74 @@ PROVIDERS = {
         (), "", needs_key=False),
 }
 
+@dataclass(frozen=True)
+class Service:
+    """A choice in «Сервис» on the setup page. base_url "" = found from the key (Claude, OpenAI)."""
+    name: str
+    base_url: str
+    key_url: str = ""
+    key_hint: str = ""            # how a key of this service looks
+    steps: str = ""               # where to get the key, in two or three short sentences
+    needs_key: bool = True
+
+
+AUTO = "Определить по ключу"
+SERVICES = (
+    Service(AUTO, "", steps="Вставьте ключ любого сервиса из списка: программа сама определит, чей он, и покажет "
+                            "модели. Если ключ куплен у посредника, вставьте сообщение продавца целиком."),
+    Service("Groq — есть бесплатный тариф", "https://api.groq.com/openai/v1", "https://console.groq.com/keys",
+            "gsk_…", "Войдите на console.groq.com (Google, GitHub или почта), откройте «API Keys» и нажмите "
+                     "«Create API Key». Ключ показывается один раз: скопируйте его сразу. Бесплатный тариф "
+                     "ограничен по числу запросов и токенов в минуту."),
+    Service("OpenRouter — много моделей, есть бесплатные", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys",
+            "sk-or-…", "Войдите на openrouter.ai, откройте «Keys» и создайте ключ. Бесплатные модели помечены "
+                       "«:free»; для остальных пополните баланс."),
+    Service("DeepSeek", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys", "sk-…",
+            "Зарегистрируйтесь на platform.deepseek.com, пополните баланс и создайте ключ в разделе «API keys»."),
+    Service("Google Gemini — есть бесплатный тариф", "https://generativelanguage.googleapis.com/v1beta/openai",
+            "https://aistudio.google.com/apikey", "AIza…",
+            "Войдите в Google AI Studio (aistudio.google.com) и нажмите «Get API key» → «Create API key»."),
+    Service("Claude (Anthropic)", "", "https://console.anthropic.com/settings/keys", "sk-ant-…",
+            "Войдите в console.anthropic.com, пополните баланс и создайте ключ в «API keys»."),
+    Service("OpenAI (ChatGPT)", "", "https://platform.openai.com/api-keys", "sk-…",
+            "Войдите на platform.openai.com, пополните баланс и создайте ключ в «API keys». Подписка ChatGPT Plus "
+            "к API не относится."),
+    Service("xAI (Grok)", "https://api.x.ai/v1", "https://console.x.ai", "xai-…",
+            "Войдите в console.x.ai, пополните баланс и создайте ключ в «API Keys»."),
+    Service("Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys", "",
+            "Войдите в console.mistral.ai и создайте ключ в «API keys»."),
+    Service("Ollama — модель на этом компьютере", "http://localhost:11434/v1", "https://ollama.com/download", "",
+            "Ключ не нужен. Установите Ollama, скачайте модель (например, в терминале: ollama pull qwen3) и "
+            "нажмите «Проверить подключение». Ollama должна быть запущена.", needs_key=False),
+    Service("LM Studio — модель на этом компьютере", "http://localhost:1234/v1", "https://lmstudio.ai", "",
+            "Ключ не нужен. В LM Studio загрузите модель и включите сервер (вкладка «Developer» → «Start server»), "
+            "затем нажмите «Проверить подключение».", needs_key=False),
+    Service("Другой сервис или посредник", "", "", "",
+            "Вставьте ключ и адрес из сообщения продавца или документации сервиса: строка «Base URL» "
+            "(часто заканчивается на /v1). Подойдёт любой сервис, совместимый с OpenAI."),
+)
+
+
+def service_by_name(name: str) -> Service:
+    return next((s for s in SERVICES if s.name == name), SERVICES[0])
+
+
+def service_for_url(base_url: str) -> Service:
+    """The listed service a saved address belongs to (for showing the right choice again)."""
+    base = (base_url or "").rstrip("/")
+    for service in SERVICES:
+        if service.base_url and base == service.base_url.rstrip("/"):
+            return service
+    return SERVICES[-1] if base else SERVICES[0]
+
+
 COMPATIBLE_PRESETS = {
+    "Groq": "https://api.groq.com/openai/v1",
     "OpenRouter": "https://openrouter.ai/api/v1",
     "DeepSeek": "https://api.deepseek.com/v1",
+    "Google Gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "xAI (Grok)": "https://api.x.ai/v1",
+    "Mistral": "https://api.mistral.ai/v1",
     "Ollama (на этом компьютере)": "http://localhost:11434/v1",
     "LM Studio (на этом компьютере)": "http://localhost:1234/v1",
 }
@@ -197,6 +262,10 @@ def explain_http_error(status: int, body: str, provider: Provider) -> str:
         return "Доступ запрещён (403): у ключа нет прав на эту модель или сервис недоступен из вашей страны." + (f"\n{detail}" if detail else "")
     if status == 404:
         return f"Модель или адрес не найдены (404). Проверьте имя модели.\n{detail}"
+    if status == 413:
+        return ("Запрос слишком большой для этой модели или для лимита тарифа (413). На бесплатных тарифах "
+                "(Groq и др.) снимите в настройках галочку «Передавать открытый проект помощнику» или выберите "
+                "модель с большим лимитом." + (f"\n{detail}" if detail else ""))
     if status == 429:
         return "Слишком много запросов или закончился баланс (429). Подождите или пополните счёт." + (f"\n{detail}" if detail else "")
     if status >= 500:
@@ -324,6 +393,8 @@ def _candidates(key: str, base_url: str):
         return [(compatible, "https://api.groq.com/openai/v1", "Groq")]
     if key.startswith("xai-"):
         return [(compatible, "https://api.x.ai/v1", "xAI (Grok)")]
+    if key.startswith("AIza"):
+        return [(compatible, "https://generativelanguage.googleapis.com/v1beta/openai", "Google Gemini")]
     result = [(PROVIDERS["openai"], "", "OpenAI (ChatGPT)")]
     if re.fullmatch(r"sk-[0-9a-f]{32}", key):
         result.insert(0, (compatible, "https://api.deepseek.com/v1", "DeepSeek"))
@@ -402,7 +473,8 @@ def pick_model(models: list[str], provider: Provider) -> str:
         return provider.models[0]
     chat = [m for m in models if not re.search(r"embed|whisper|tts|dall|image|audio|moderation|rerank|vision-preview",
                                                 m, re.I)] or models
-    for pattern in (r"claude.*sonnet", r"sonnet", r"claude.*opus", r"^gpt-?\d", r"gpt", r"deepseek-chat", r"claude"):
+    for pattern in (r"claude.*sonnet", r"sonnet", r"claude.*opus", r"^gpt-?\d", r"gpt-oss-120b",
+                    r"llama-3\.3-70b", r"gpt", r"deepseek-chat", r"gemini.*pro", r"gemini.*flash", r"claude"):
         matches = sorted((m for m in chat if re.search(pattern, m, re.I)), reverse=True)
         if matches:
             return matches[0]

@@ -1,6 +1,6 @@
 """Evidence-first reader, editor, validator and writer for IS-2 project XML."""
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 from .model import Action, Link, Project, ProjectFormatError, load_project
 from .document import ProjectDocument, ActionRecord, LinkRecord
 from .concept import ConceptStructureDocument, SubjectCategory, SCBinaryLink

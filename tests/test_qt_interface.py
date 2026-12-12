@@ -149,6 +149,38 @@ class QtInterfaceTests(unittest.TestCase):
         self.assertIsNone(button_under_cursor())                               # disabled: no flash
         box.close()
 
+    def test_click_does_not_delete_texts_and_marks(self):
+        """PySide6 6.12: parentItem() on a top-level item gave it to a temporary wrapper, and the click deleted the
+        text or the loop «+» under the cursor (it came back only when the tab was rebuilt)."""
+        import gc
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        def click_on_each_text(view):
+            targets = [view.mapFromScene(item.sceneBoundingRect().center()) for item in view.diagram.items()
+                       if getattr(item, "ident", None) is None and hasattr(item, "font")]
+            self.assertTrue(targets)
+            before = len(view.diagram.items())
+            gc.collect()
+            for point in targets:
+                for kind, buttons in ((QEvent.MouseButtonPress, Qt.LeftButton), (QEvent.MouseButtonRelease, Qt.NoButton)):
+                    event = QMouseEvent(kind, QPointF(point), QPointF(view.viewport().mapToGlobal(point)),
+                                        Qt.LeftButton, buttons, Qt.NoModifier)
+                    QApplication.sendEvent(view.viewport(), event)
+                gc.collect()
+            self.pump()
+            self.assertEqual(len(view.diagram.items()), before)
+
+        from PySide6.QtWidgets import QApplication
+        self.open()
+        click_on_each_text(self.window.pages["spd"].view)           # the loop «+», …
+        self.window.show_page("decomposition")
+        self.pump()
+        page = self.window.pages["decomposition"]
+        page.tabs.setCurrentIndex(1)
+        self.pump()
+        click_on_each_text(page.view)                                 # names, codes, [ ? { next to blocks
+
     def test_save_changes_dialog(self):
         from PySide6.QtCore import QTimer
         from is2_re.qtui.widgets import SaveChangesDialog
@@ -200,6 +232,105 @@ class QtInterfaceTests(unittest.TestCase):
         finally:
             i18n.set_language(previous, persist=False)
             app.setStyleSheet(sheet)
+
+    def test_about_dialog_fits_in_every_language(self):
+        from PySide6.QtGui import QGuiApplication
+        from is2_re import i18n
+        from is2_re.qtui.about import WIDTH, AboutDialog
+        previous = i18n.get_language()
+        try:
+            for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
+                i18n.set_language(locale, persist=False)
+                dialog = AboutDialog(self.window, "Колесо — масштаб, Shift + колесо — вбок, Ctrl + колесо — вверх-вниз. "
+                                                  "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки.")
+                dialog.show()
+                self.pump(3)
+                self.assertLessEqual(dialog.width(), WIDTH + 2, locale)          # the text wraps, the window does not grow
+                for child in dialog.findChildren(type(dialog.close_button)):
+                    self.assertLessEqual(child.geometry().right(), dialog.width(), locale)
+                    self.assertGreaterEqual(child.width(), child.fontMetrics().horizontalAdvance(child.text()), locale)
+                dialog.copy_button.click()
+                self.assertIn("PzKpfw", QGuiApplication.clipboard().text())
+                dialog.close()
+        finally:
+            i18n.set_language(previous, persist=False)
+
+    def test_ai_assistant_service_choice(self):
+        import sys as _sys
+        from PySide6.QtWidgets import QComboBox
+        from is2_re.modules import InstalledModule, ModuleAPI, parse_manifest
+        folder = str(Path(__file__).resolve().parents[1] / "modules" / "ai_assistant")
+        if folder not in _sys.path:
+            _sys.path.insert(0, folder)
+        import ai_assistant
+        manifest = parse_manifest({"id": "ai-assistant", "name": "ИИ-помощник", "version": "1.3.1",
+                                   "entry": "ai_assistant:register", "min_app_version": "1.1.1"})
+        with tempfile.TemporaryDirectory() as folder_:
+            api = ModuleAPI(self.window.dock, InstalledModule(manifest, Path(folder_), True))
+            with mock.patch.object(ModuleAPI, "get_secret", return_value=""):
+                ai_assistant.register(api)
+                self.pump()
+                key = next(k for k in self.window.dock.panels if k.startswith("ai-assistant"))
+                self.window.dock.show_panel(key)
+                self.pump()
+                combo = next(c for c in self.window.dock.findChildren(QComboBox) if c.count() > 5)
+                self.assertEqual(combo.currentText(), "Определить по ключу")       # the old way stays the default
+                panel_root = combo.parentWidget()
+                groq = next(combo.itemText(i) for i in range(combo.count()) if combo.itemText(i).startswith("Groq"))
+                combo.setCurrentText(groq)
+                self.pump()
+                from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
+                fields = [e.text() for e in panel_root.findChildren(QLineEdit)]
+                self.assertIn("https://api.groq.com/openai/v1", fields)
+                texts = " ".join(l.text() for l in panel_root.findChildren(QLabel))
+                self.assertIn("console.groq.com/keys", texts)
+                ollama = next(combo.itemText(i) for i in range(combo.count()) if combo.itemText(i).startswith("Ollama"))
+                combo.setCurrentText(ollama)
+                self.pump()
+                self.assertIn("Проверить подключение", [b.text() for b in panel_root.findChildren(QPushButton)])
+
+    def test_docx_report_item_runs_the_module(self):
+        from PySide6.QtWidgets import QMessageBox
+        self.open()
+        dock = self.window.dock
+        saved = list(dock.commands)
+        try:
+            dock.commands = [c for c in dock.commands if c[0] != self.window.REPORT_COMMAND]
+            with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.No) as ask:
+                self.window.export_docx()                       # no module: offer the module manager
+            self.assertTrue(ask.called)
+            ran = []
+            dock.commands.append((self.window.REPORT_COMMAND, lambda: ran.append(True)))
+            self.window.export_docx()                           # with the module: its command runs
+            self.assertEqual(ran, [True])
+        finally:
+            dock.commands = saved
+
+    def test_coursework_assistant_panel_has_the_report_button(self):
+        import sys as _sys
+        from PySide6.QtWidgets import QPushButton
+        from is2_re.modules import InstalledModule, ModuleAPI, parse_manifest
+        folder = str(Path(__file__).resolve().parents[1] / "modules" / "is2_check")
+        if folder not in _sys.path:
+            _sys.path.insert(0, folder)
+        import is2_check
+        manifest = parse_manifest({"id": "is2-check", "name": "Помощник по курсовой", "version": "1.4.0",
+                                   "entry": "is2_check:register", "min_app_version": "1.3.0"})
+        self.open()
+        with tempfile.TemporaryDirectory() as folder_:
+            api = ModuleAPI(self.window.dock, InstalledModule(manifest, Path(folder_), True))
+            is2_check.register(api)
+            self.pump()
+            key = next(k for k in self.window.dock.panels if k.startswith("is2-check"))
+            self.window.dock.show_panel(key)
+            self.pump()
+            buttons = {b.text(): b for b in self.window.dock.findChildren(QPushButton)}
+            self.assertIn("Отчёт по курсовой в DOCX…", buttons)
+            self.assertEqual(self.window.dock.panels[key]["title"], "Помощник по курсовой")
+            self.assertEqual(self.window.dock.panels[key]["button"].text(), "✓ Курсовая")
+            with mock.patch("is2_check.report_ui.export") as export:
+                buttons["Отчёт по курсовой в DOCX…"].click()
+            export.assert_called_once()
 
     def test_hints_are_translated(self):
         import json

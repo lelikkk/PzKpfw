@@ -195,11 +195,44 @@ def _fit(text, font, rect):
 
 
 class DiagramScene(QGraphicsScene):
+    """Every item the scene creates is also held in a Python list (self._keep).
+
+    PySide6 6.12: QGraphicsItem.parentItem() on a top-level item returns None and hands the item's ownership to the
+    temporary Python wrapper; when that wrapper is collected, the item is deleted from the scene. That is what made
+    the texts and the loop «+» vanish after a click (the click looked for the block under the cursor with
+    parentItem()) and come back when the tab was rebuilt. The list keeps every item alive whatever a call does to
+    its ownership; _node_at no longer calls parentItem()."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.theme = "dark"
         self.nodes: dict[str, NodeItem] = {}
         self.selected_id: str | None = None
+        self._keep = []
+
+    # ---- items held by Python (see the class docstring) ---------------------------------------------
+    def clear(self):
+        super().clear()
+        self._keep = []
+
+    def addItem(self, item):
+        super().addItem(item)
+        self._keep.append(item)
+
+    def addPath(self, *args):
+        item = super().addPath(*args)
+        self._keep.append(item)
+        return item
+
+    def addText(self, *args):
+        item = super().addText(*args)
+        self._keep.append(item)
+        return item
+
+    def addSimpleText(self, *args):
+        item = super().addSimpleText(*args)
+        self._keep.append(item)
+        return item
 
     def drawBackground(self, painter, rect):
         c = DIAGRAM[self.theme]
@@ -454,14 +487,8 @@ class DiagramView(QGraphicsView):
         self.diagram = (scene_class or DiagramScene)(self)
         self.setScene(self.diagram)
         self.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
-        # The whole viewport is repainted on every update. With partial updates, glyphs that the font draws a
-        # little outside the box Qt measured for them (Windows, 125-150 % scaling) were painted over by the
-        # background when a neighbouring block repainted (a click, a hover, a selection) and came back only when
-        # the tab was rebuilt. A sheet has at most a few hundred items, a full repaint costs nothing here.
-        self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
-        # No DontSavePainterState: the blocks change pen, brush and font while painting, and with that flag the
-        # change leaked into items painted after them in a partial repaint (the loop «+» vanished after a click
-        # and came back only when the scene was rebuilt).
+        self.setViewportUpdateMode(QGraphicsView.SmartViewportUpdate)
+        # No DontSavePainterState: the blocks change pen, brush and font while painting and do not restore them.
         self.setTransformationAnchor(QGraphicsView.NoAnchor)
         self.setResizeAnchor(QGraphicsView.NoAnchor)
         self.setDragMode(QGraphicsView.NoDrag)
@@ -617,10 +644,10 @@ class DiagramView(QGraphicsView):
         return super().viewportEvent(event)
 
     def _node_at(self, pos):
+        """The block under the point. Blocks are top-level items with an `ident`; texts and marks lie on top of
+        them and are skipped. No parentItem() here: in PySide6 6.12 it deleted the text under the cursor."""
         for item in self.items(pos):
-            while item is not None and getattr(item, "ident", None) is None:
-                item = item.parentItem()
-            if item is not None:
+            if getattr(item, "ident", None) is not None:
                 return item
         return None
 

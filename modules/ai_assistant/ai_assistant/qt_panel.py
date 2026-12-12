@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBox
 
 from .context import SYSTEM_PROMPT, check_findings, describe_project
 from .edits import EditError, EditPlan, parse_edit_blocks, strip_edit_blocks
-from .providers import (PROVIDERS, ChatError, ChatRequest, detect_connection, parse_credentials, pick_model,
-                        stream_chat)
+from .providers import (AUTO, PROVIDERS, SERVICES, ChatError, ChatRequest, detect_connection, parse_credentials,
+                        pick_model, service_by_name, service_for_url, stream_chat)
 
 HISTORY_LIMIT = 20
 QUICK = (
@@ -182,10 +182,24 @@ class AssistantPanel:
         self.setup_title = QLabel("Подключите ИИ-помощника")
         self.setup_title.setProperty("heading", True)
         layout.addWidget(self.setup_title)
-        layout.addWidget(_muted("Вставьте ключ API — программа сама определит сервис и покажет модели, доступные по "
-                                "этому ключу. Подходят ключи Claude (Anthropic), OpenAI, OpenRouter, DeepSeek и "
-                                "посредников. Запросы оплачиваются по тарифу того, кто выдал ключ."))
+        layout.addWidget(_muted("Помощнику нужен ключ API одного из сервисов ниже. Запросы оплачиваются по тарифу "
+                                "того, кто выдал ключ; у Groq, Gemini и части моделей OpenRouter есть бесплатный тариф."))
         layout.addSpacing(6)
+        # «Определить по ключу» (the default) keeps the old behaviour; choosing a service fills its address and
+        # shows where to get a key.
+        layout.addWidget(QLabel("<b>Сервис</b>"))
+        self.service_combo = QComboBox()
+        for service in SERVICES:
+            self.service_combo.addItem(service.name)
+        self.service_combo.currentTextChanged.connect(self._service_changed)
+        layout.addWidget(self.service_combo)
+        self.service_help = QLabel("")
+        self.service_help.setWordWrap(True)
+        self.service_help.setProperty("muted", True)
+        self.service_help.setOpenExternalLinks(True)
+        self.service_help.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        layout.addWidget(self.service_help)
+        layout.addSpacing(4)
         layout.addWidget(QLabel("<b>Ключ API</b>"))
         self.key_edit = _KeyEdit(self._pasted)
         self.key_edit.setEchoMode(QLineEdit.Password)
@@ -203,7 +217,7 @@ class AssistantPanel:
         layout.addSpacing(4)
         layout.addWidget(QLabel("<b>Адрес сервиса</b> — только для посредников и своих серверов"))
         self.base_url = QLineEdit()
-        self.base_url.setPlaceholderText("пусто — Claude, OpenAI, OpenRouter, DeepSeek; иначе «Base URL» продавца")
+        self.base_url.setPlaceholderText("пусто — определить по ключу; иначе «Base URL» сервиса или продавца")
         self.base_url.returnPressed.connect(self._connect)
         layout.addWidget(self.base_url)
         row = QHBoxLayout()
@@ -229,8 +243,8 @@ class AssistantPanel:
         self.model_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.model_combo.setMinimumContentsLength(16)
         model_layout.addWidget(self.model_combo)
-        self.model_hint = _muted("Для курсовой хорошо подходят модели Claude Sonnet или GPT; «mini», «haiku», "
-                                 "«flash» дешевле, но ошибаются чаще.")
+        self.model_hint = _muted("Для курсовой хорошо подходят Claude Sonnet или GPT; на Groq — gpt-oss-120b или "
+                                 "llama-3.3-70b. «mini», «haiku», «flash», «8b» дешевле или быстрее, но ошибаются чаще.")
         model_layout.addWidget(self.model_hint)
         self.attach_box = QCheckBox("Передавать открытый проект помощнику")
         model_layout.addWidget(self.attach_box)
@@ -259,6 +273,27 @@ class AssistantPanel:
         self.detected = None
         return page
 
+    def _service_changed(self, name):
+        """Fill the address of the chosen service and say where its key comes from."""
+        service = service_by_name(name)
+        self.base_url.setText(service.base_url)
+        try:
+            accent = self.api.palette().get("accent", "#70cfcb")      # readable in the dark and the light theme
+        except Exception:
+            accent = "#70cfcb"
+        link = (f' <a href="{service.key_url}" style="color: {accent};">{service.key_url.split("://")[-1]}</a>'
+                if service.key_url else "")
+        prefix = service.key_hint.rstrip("…")
+        hint = f" Ключ начинается с <code>{prefix}</code>." if prefix else ""
+        self.service_help.setText(service.steps + hint + (("<br>Где взять:" + link) if link else ""))
+        self.connect_button.setText("Проверить ключ" if service.needs_key else "Проверить подключение")
+        if not service.needs_key:
+            self.key_edit.setPlaceholderText("ключ не нужен — оставьте пустым")
+        elif service.key_hint:
+            self.key_edit.setPlaceholderText(service.key_hint + "  (Ctrl+V)")
+        else:
+            self.key_edit.setPlaceholderText("ключ API  (Ctrl+V)")
+
     def _pasted(self, text):
         """A whole seller message was pasted: take the key and the address out of it."""
         key, url = parse_credentials(text)
@@ -283,7 +318,14 @@ class AssistantPanel:
         self.setup_title.setText("Настройки помощника" if ready else "Подключите ИИ-помощника")
         self.key_edit.clear()
         self.key_edit.setPlaceholderText("Ключ сохранён — вставьте новый, чтобы заменить" if ready else "sk-…  (Ctrl+V)")
-        self.base_url.setText(self.settings.data.get("base_url", "") if ready else "")
+        saved_base = self.settings.data.get("base_url", "") if ready else ""
+        self.service_combo.blockSignals(True)
+        self.service_combo.setCurrentText(service_for_url(saved_base).name)
+        self.service_combo.blockSignals(False)
+        self._service_changed(self.service_combo.currentText())
+        self.base_url.setText(saved_base)
+        if ready:
+            self.key_edit.setPlaceholderText("Ключ сохранён — вставьте новый, чтобы заменить")
         self.attach_box.setChecked(bool(self.settings.data.get("attach_project", True)))
         self.detected = None
         self._status("")

@@ -1,4 +1,4 @@
-"""Modules shipped in modules/: «Проверка по правилам ИС-2» and «ИИ-помощник»,
+"""Modules shipped in modules/: «Помощник по курсовой» and «ИИ-помощник»,
 plus the core pieces they use (secrets store, module API 1.1.1)."""
 import importlib.util
 import json
@@ -210,6 +210,40 @@ class ProviderTests(unittest.TestCase):
         self.assertIsNone(providers.parse_stream_event(openai, "[DONE]"))
         with self.assertRaises(providers.ChatError):
             providers.parse_stream_event(openai, '{"error":{"message":"bad"}}')
+
+    def test_services_to_choose(self):
+        names = [service.name for service in providers.SERVICES]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(providers.SERVICES[0].name, providers.AUTO)                  # default: found from the key
+        for service in providers.SERVICES:
+            if service.base_url:
+                self.assertTrue(service.base_url.startswith(("https://", "http://localhost")), service.name)
+                self.assertIs(providers.service_for_url(service.base_url + "/"), service)
+            if service.key_url:
+                self.assertTrue(service.key_url.startswith("https://"), service.name)
+            self.assertTrue(service.steps, service.name)
+        groq = next(s for s in providers.SERVICES if s.name.startswith("Groq"))
+        self.assertEqual(groq.base_url, "https://api.groq.com/openai/v1")
+        self.assertIn("console.groq.com/keys", groq.key_url)
+        self.assertIs(providers.service_for_url(""), providers.SERVICES[0])
+        self.assertEqual(providers.service_for_url("https://my-reseller.example/v1").name,
+                         "Другой сервис или посредник")
+        self.assertEqual(providers._candidates("gsk_" + "a" * 40, "")[0][1], groq.base_url)
+        gemini = providers._candidates("AIza" + "b" * 35, "")[0]
+        self.assertEqual(gemini[1], "https://generativelanguage.googleapis.com/v1beta/openai")
+
+    def test_default_model_on_groq(self):
+        compatible = providers.PROVIDERS["compatible"]
+        self.assertEqual(providers.pick_model(["openai/gpt-oss-20b", "openai/gpt-oss-120b", "whisper-large-v3",
+                                               "llama-3.1-8b-instant"], compatible), "openai/gpt-oss-120b")
+        self.assertEqual(providers.pick_model(["llama-3.1-8b-instant", "llama-3.3-70b-versatile"], compatible),
+                         "llama-3.3-70b-versatile")
+
+    def test_request_too_large_is_explained(self):
+        text = providers.explain_http_error(413, '{"error": {"message": "Request too large"}}',
+                                            providers.PROVIDERS["compatible"])
+        self.assertIn("Передавать открытый проект", text)
+        self.assertIn("Request too large", text)
 
     def test_errors_are_explained(self):
         self.assertIn("Ключ API не принят", providers.explain_http_error(401, "{}", providers.PROVIDERS["openai"]))

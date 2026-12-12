@@ -1,7 +1,7 @@
 """PzKpfw module «ИИ-помощник»: a chat panel on the right of the editor.
 
 The assistant sees the open project (structure, functions/arguments,
-parameters and the findings of «Проверка по правилам ИС-2» if that module is
+parameters and the findings of «Помощник по курсовой» if that module is
 installed), answers questions and proposes edits. Edits are shown as a list
 and applied only after the user confirms; one Ctrl+Z undoes them.
 

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from is2_re.coursework import create_course_project
-from is2_re.gui import Is2Studio, ReportOptionsDialog
+from is2_re.gui import Is2Studio
 from is2_re.ui_theme import apply_theme
 
 
@@ -13,10 +13,15 @@ def main():
     app.report_callback_exception = lambda *args: errors.append(args)
     try:
         app.doc = create_course_project('Smoke test', 'Root action')
-        dialog = ReportOptionsDialog(app, 'Smoke test')
-        assert dialog.author.get() == '' and dialog.group.get() == 'ИДБ-24-17'
-        dialog._accept()
-        assert dialog.result.topic == 'Smoke test' and dialog.result.diagrams
+        # the DOCX report lives in the «Помощник по курсовой» module: without it the item offers the modules
+        with patch('is2_re.gui.messagebox.askyesno', return_value=False) as ask:
+            app.export_docx_report()
+        assert ask.called
+        ran = []
+        app._module_command_runs = {app.REPORT_COMMAND: lambda: ran.append(True)}
+        app.export_docx_report()
+        assert ran == [True]
+        del app._module_command_runs
         app.doc.add_action('Child', action_type='0', parent_id='1', symbol='122', level=2, number=1)
         app.doc.add_parameter({'name': 'Test parameter', 'group': '5', 'number': '1'})
         app.refresh_all()

@@ -4,7 +4,7 @@
     {
       "id": "ai-assistant",
       "name": "ИИ-помощник",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "min_app_version": "1.1.1",
       "entry": "ai_assistant:register",
       "description": "Чат с ИИ справа от схемы: видит открытый проект, отвечает на вопросы по ИС-2 и курсовой, проверяет декомпозицию и предлагает правки, которые применяются только после вашего подтверждения. Работает с Claude, OpenAI и любым OpenAI-совместимым сервисом (DeepSeek, OpenRouter, Ollama). Нужен свой ключ API.",
@@ -14,26 +14,26 @@
         "qt",
         "tk"
       ],
-      "sha256": "7c3338e8f3007eee5320280109d9659619a938ddde71c62381e4377b5d6da7c2",
-      "size": 110110,
-      "url": "https://github.com/mcwkrsk/PzKpfw/releases/download/v1.3.1/ai-assistant-1.3.0.zip"
+      "sha256": "fb849efbdc50e12ab541d17e423c05cbf0c93aed79834d8ccd44e7d0466e0bcf",
+      "size": 118579,
+      "url": "https://github.com/mcwkrsk/PzKpfw/releases/download/v1.3.2/ai-assistant-1.3.1.zip"
     },
     {
       "id": "is2-check",
-      "name": "Проверка по правилам ИС-2",
-      "version": "1.2.0",
-      "min_app_version": "1.1.1",
+      "name": "Помощник по курсовой",
+      "version": "1.4.0",
+      "min_app_version": "1.3.0",
       "entry": "is2_check:register",
-      "description": "Проверяет проект по правилам ИС-2 и курсовой (скилл v2): конструкции, листы 6×6, функции и аргументы в матрице, аргументы ветвей только у альтернативы (кнопка переносит их сама), параметры и объекты, имена и четыре формы Примечания. Двойной щелчок по замечанию показывает блок на схеме.",
+      "description": "Всё для курсовой в одной панели «✓ Курсовая». Проверка проекта по правилам ИС-2 и курсовой (конструкции, листы 6×6, функции и аргументы в матрице, аргументы ветвей только у альтернативы — кнопка переносит их сама, параметры и объекты, имена и четыре формы Примечания; двойной щелчок по замечанию показывает блок). Кнопка «Отчёт по курсовой в DOCX…» собирает отчёт по образцу курсовой: титульный лист, листы декомпозиции, формы A, B, C, D, D1, D2, схема данных и матричная диаграмма в приложении.",
       "author": "PzKpfw contributors",
       "requirements": [],
       "toolkits": [
         "qt",
         "tk"
       ],
-      "sha256": "bbcddc709d50ef103e6fc1d1d811ed68aea3cd67e7eb394be9966b0d2a84dc60",
-      "size": 48434,
-      "url": "https://github.com/mcwkrsk/PzKpfw/releases/download/v1.3.1/is2-check-1.2.0.zip"
+      "sha256": "80027a94a6057cb8262f4178a0d8e63210ea2ea5b039983aa2498eeb52a55066",
+      "size": 151218,
+      "url": "https://github.com/mcwkrsk/PzKpfw/releases/download/v1.3.2/is2-check-1.4.0.zip"
     }
   ]
 }
