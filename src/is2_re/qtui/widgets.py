@@ -170,14 +170,19 @@ class SaveChangesDialog(QDialog):
     def __init__(self, parent, file_name=""):
         super().__init__(parent)
         self.setWindowTitle(tr("Несохранённые изменения"))
-        self.setMinimumWidth(500)
         self.choice = "cancel"
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 18)
         layout.setSpacing(8)
+        # The window is at least as wide as its contents need. A fixed setMinimumWidth() on the dialog would switch
+        # this off (Qt then keeps the dialog at that width), and with the wider Windows font the buttons ran 7 px
+        # past the right edge. The 500 px minimum lives in the text width instead.
+        layout.setSizeConstraint(QLayout.SetMinimumSize)
         question = (tr("Сохранить изменения в «{name}»?").format(name=file_name) if file_name
                     else tr("Сохранить изменения в проекте?"))
-        layout.addWidget(label(question, heading=True, wrap=True))
+        title = label(question, heading=True, wrap=True)
+        title.setMinimumWidth(500 - 48)
+        layout.addWidget(title)
         layout.addWidget(label(tr("Если не сохранить, правки после последнего сохранения пропадут."), muted=True, wrap=True))
         layout.addSpacing(14)
         # Three equal buttons across the whole width, under the text: the same picture in every language
@@ -188,6 +193,8 @@ class SaveChangesDialog(QDialog):
         self.discard_button = button(tr("Не сохранять"), lambda: self._done("discard"))
         self.cancel_button = button(tr("Отмена"), self.reject)
         buttons = (self.save_button, self.discard_button, self.cancel_button)
+        for widget in buttons:
+            widget.ensurePolished()                  # measure with the style sheet applied (padding, font)
         widest = max(widget.sizeHint().width() for widget in buttons)
         for widget in buttons:
             widget.setMinimumWidth(widest)

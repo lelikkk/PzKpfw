@@ -107,8 +107,6 @@ class QtInterfaceTests(unittest.TestCase):
         self.assertIn(z32, page.view.diagram.nodes)
 
     def test_feedback_after_an_action(self):
-        from PySide6.QtCore import Qt
-        from PySide6.QtTest import QTest
         from is2_re.parameter_dialog import group_label
         self.assertEqual([group_label(str(g)).split(" — ")[-1] for g in (4, 7)], ["Назначения", "Массы"])
         session = self.open()
@@ -121,7 +119,7 @@ class QtInterfaceTests(unittest.TestCase):
         # The window is larger than the 800x600 offscreen screen, so the cursor cannot be put on this button
         # here; button_under_cursor itself is checked on a small window below.
         with mock.patch("is2_re.qtui.feedback.button_under_cursor", return_value=button):
-            QTest.mouseClick(button, Qt.LeftButton)
+            button.click()          # not QtTest: the installer's runtime has no PySide6.QtTest
             self.pump()
         self.assertEqual(session.doc.action(ident).get("name"), "Новое имя для проверки, x")
         self.assertTrue(self.window.feedback.toast.isVisible())                  # the note above the status bar
@@ -159,7 +157,9 @@ class QtInterfaceTests(unittest.TestCase):
         dialog = SaveChangesDialog(self.window, "is2_sheets_variant2.is2")
         self.assertEqual([b.text() for b in (dialog.save_button, dialog.discard_button, dialog.cancel_button)],
                          ["Сохранить", "Не сохранять", "Отмена"])
-        self.assertGreaterEqual(dialog.minimumWidth(), 500)
+        dialog.show()
+        self.pump(4)
+        self.assertGreaterEqual(dialog.width(), 500)
         QTimer.singleShot(0, dialog.discard_button.click)
         self.assertEqual(dialog.exec_choice(), "discard")
         with mock.patch("is2_re.qtui.widgets.SaveChangesDialog.exec_choice", return_value="cancel"):
@@ -171,10 +171,19 @@ class QtInterfaceTests(unittest.TestCase):
     def test_save_changes_dialog_in_every_language(self):
         from is2_re import i18n
         from is2_re.qtui.widgets import SaveChangesDialog
-        previous = i18n.get_language()
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        previous, sheet = i18n.get_language(), app.styleSheet()
+        # 14 pt: wider text, as with Segoe UI on Windows (there the buttons used to run past the right edge)
+        cases = [(locale, size) for size in ("10pt", "14pt")
+                 for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918")]
         try:
-            for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
+            current = None
+            for locale, size in cases:
                 i18n.set_language(locale, persist=False)
+                if size != current:                  # restyling the whole app is slow: once per size
+                    app.setStyleSheet(sheet.replace("font-size: 10pt;", "font-size: %s;" % size))
+                    current = size
                 dialog = SaveChangesDialog(self.window, "variant13_chain.is2")
                 dialog.show()
                 self.pump(4)
@@ -184,11 +193,13 @@ class QtInterfaceTests(unittest.TestCase):
                     self.assertGreaterEqual(b.width(), b.fontMetrics().horizontalAdvance(b.text()) + 20, locale)
                 left = min(b.geometry().left() for b in buttons)
                 right = dialog.width() - max(b.geometry().right() for b in buttons) - 1
-                self.assertEqual(left, right, locale)                                             # same margins
+                self.assertEqual(left, right, (locale, size))                                     # same margins
+                self.assertGreaterEqual(dialog.width(), 500, (locale, size))
                 self.assertNotIn("Сохранить", dialog.save_button.text() if locale not in ("ru", "ru_pre1918") else "")
                 dialog.close()
         finally:
             i18n.set_language(previous, persist=False)
+            app.setStyleSheet(sheet)
 
     def test_hints_are_translated(self):
         import json
