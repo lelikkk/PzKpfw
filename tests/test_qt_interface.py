@@ -234,25 +234,37 @@ class QtInterfaceTests(unittest.TestCase):
             app.setStyleSheet(sheet)
 
     def test_about_dialog_fits_in_every_language(self):
+        import re
         from PySide6.QtGui import QGuiApplication
+        from PySide6.QtWidgets import QApplication
         from is2_re import i18n
         from is2_re.qtui.about import WIDTH, AboutDialog
-        previous = i18n.get_language()
+        app = QApplication.instance()
+        previous, sheet = i18n.get_language(), app.styleSheet()
         try:
-            for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
-                i18n.set_language(locale, persist=False)
-                dialog = AboutDialog(self.window, "Колесо — масштаб, Shift + колесо — вбок, Ctrl + колесо — вверх-вниз. "
-                                                  "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки.")
-                dialog.show()
-                self.pump(3)
-                self.assertLessEqual(dialog.width(), WIDTH + 2, locale)          # the text wraps, the window does not grow
-                for child in dialog.findChildren(type(dialog.close_button)):
-                    self.assertLessEqual(child.geometry().right(), dialog.width(), locale)
-                    self.assertGreaterEqual(child.width(), child.fontMetrics().horizontalAdvance(child.text()), locale)
-                dialog.copy_button.click()
-                self.assertIn("PzKpfw", QGuiApplication.clipboard().text())
-                dialog.close()
+            # 1.0: as here; 1.5 and 2.0: wider fonts and padding, as Segoe UI on Windows (the CI failure: 704 px)
+            for scale in (1.0, 1.5, 2.0):
+                app.setStyleSheet(re.sub(r"font-size: ([\d.]+)pt",
+                                         lambda m: f"font-size: {float(m.group(1)) * scale:.1f}pt", sheet))
+                for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
+                    i18n.set_language(locale, persist=False)
+                    dialog = AboutDialog(self.window, "Колесо — масштаб, Shift + колесо — вбок, Ctrl + колесо — вверх-вниз. "
+                                                      "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки.")
+                    dialog.show()
+                    self.pump(3)
+                    where = f"{locale} x{scale}"
+                    self.assertLessEqual(dialog.width(), WIDTH + 2, where)       # the text wraps, the window does not grow
+                    for child in dialog.findChildren(type(dialog.close_button)):
+                        self.assertGreaterEqual(child.geometry().left(), 0, where)
+                        self.assertLessEqual(child.geometry().right(), dialog.width(), where)
+                        self.assertGreaterEqual(child.width(), child.fontMetrics().horizontalAdvance(child.text()), where)
+                    if scale == 1.0:
+                        dialog.copy_button.click()
+                        self.assertIn("PzKpfw", QGuiApplication.clipboard().text())
+                    dialog.close()
+                    dialog.deleteLater()
         finally:
+            app.setStyleSheet(sheet)
             i18n.set_language(previous, persist=False)
 
     def test_ai_assistant_service_choice(self):

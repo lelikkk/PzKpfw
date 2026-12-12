@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QPixmap
-from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QLabel, QLayout, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QLabel, QLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from .. import __version__
 from ..i18n import tr
@@ -52,8 +52,11 @@ class AboutDialog(QDialog):
         titles.setSpacing(2)
         name = label(f"PzKpfw {__version__}", heading=True)
         name.setStyleSheet("font-size: 16pt; font-weight: 700;")
+        name.setFixedWidth(WIDTH - 96 - 18 - 52)
         titles.addWidget(name)
-        titles.addWidget(label(tr("Редактор проектов ИС-2 (.is2)"), muted=True))
+        subtitle = label(tr("Редактор проектов ИС-2 (.is2)"), muted=True, wrap=True)
+        subtitle.setFixedWidth(WIDTH - 96 - 18 - 52)
+        titles.addWidget(subtitle)
         titles.addSpacing(6)
         self.description = label(tr(
             "Открытый редактор моделей ИС-2: формирование СПД, декомпозиция, параметры и объекты, "
@@ -70,7 +73,10 @@ class AboutDialog(QDialog):
         note.setFixedWidth(WIDTH - 52)
         layout.addWidget(note)
 
-        grid = QGridLayout()
+        details = QWidget()                     # a fixed width: the wrapped «Среда» line must not widen the window
+        details.setFixedWidth(WIDTH - 52)
+        grid = QGridLayout(details)
+        grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(4)
         from .theme import palette
@@ -87,7 +93,7 @@ class AboutDialog(QDialog):
             grid.addWidget(widget, row, 1)
         grid.setColumnStretch(1, 1)
         layout.addSpacing(4)
-        layout.addLayout(grid)
+        layout.addWidget(details)
 
         if wheel_text:
             layout.addSpacing(4)
@@ -97,17 +103,38 @@ class AboutDialog(QDialog):
             layout.addWidget(controls)
 
         layout.addSpacing(8)
-        row = QHBoxLayout()
-        row.setSpacing(8)
         self.copy_button = button(tr("Копировать сведения"), self.copy_info)
         self.page_button = button(tr("Страница проекта"), lambda: QDesktopServices.openUrl(QUrl(PROJECT_URL)))
         self.close_button = button(tr("Закрыть"), self.accept, primary=True)
-        row.addWidget(self.copy_button)
-        row.addWidget(self.page_button)
-        row.addStretch(1)
-        row.addWidget(self.close_button)
-        layout.addLayout(row)
+        self._place_buttons(layout, WIDTH - 52)
         self.close_button.setDefault(True)
+
+    def _place_buttons(self, layout, available):
+        """One row if the three buttons fit (fonts and padding differ between systems: Segoe UI on Windows
+        is wider), otherwise «Закрыть» goes to its own row, and if needed every button gets its own row."""
+        buttons = (self.copy_button, self.page_button, self.close_button)
+        spacing = 8
+        widths = []
+        for widget in buttons:
+            widget.ensurePolished()
+            widths.append(widget.sizeHint().width())
+        if sum(widths) + 2 * spacing + 24 <= available:
+            rows = [[self.copy_button, self.page_button, None, self.close_button]]
+        elif widths[0] + widths[1] + spacing <= available:
+            rows = [[self.copy_button, self.page_button, None], [None, self.close_button]]
+        else:
+            rows = [[widget] for widget in buttons]
+            for widget in buttons:
+                widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        for items in rows:
+            row = QHBoxLayout()
+            row.setSpacing(spacing)
+            for widget in items:
+                if widget is None:
+                    row.addStretch(1)
+                else:
+                    row.addWidget(widget)
+            layout.addLayout(row)
 
     def copy_info(self):
         QGuiApplication.clipboard().setText(system_info())
