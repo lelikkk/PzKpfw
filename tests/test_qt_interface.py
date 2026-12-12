@@ -243,7 +243,7 @@ class QtInterfaceTests(unittest.TestCase):
         previous, sheet = i18n.get_language(), app.styleSheet()
         try:
             # 1.0: as here; 1.5 and 2.0: wider fonts and padding, as Segoe UI on Windows (the CI failure: 704 px)
-            for scale in (1.0, 1.5, 2.0):
+            for scale in (1.0, 1.25, 1.5, 1.75, 2.0, 2.5):
                 app.setStyleSheet(re.sub(r"font-size: ([\d.]+)pt",
                                          lambda m: f"font-size: {float(m.group(1)) * scale:.1f}pt", sheet))
                 for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
@@ -254,9 +254,12 @@ class QtInterfaceTests(unittest.TestCase):
                     self.pump(3)
                     where = f"{locale} x{scale}"
                     self.assertLessEqual(dialog.width(), WIDTH + 2, where)       # the text wraps, the window does not grow
-                    for child in dialog.findChildren(type(dialog.close_button)):
-                        self.assertGreaterEqual(child.geometry().left(), 0, where)
-                        self.assertLessEqual(child.geometry().right(), dialog.width(), where)
+                    for child in (dialog.copy_button, dialog.page_button, dialog.close_button):
+                        rect = child.geometry()
+                        rect.moveTopLeft(child.mapTo(dialog, child.rect().topLeft()))
+                        self.assertGreaterEqual(rect.left(), 0, where)
+                        self.assertLessEqual(rect.right(), dialog.width(), where)
+                        self.assertLessEqual(rect.bottom(), dialog.height(), where)      # not cut off at the bottom
                         self.assertGreaterEqual(child.width(), child.fontMetrics().horizontalAdvance(child.text()), where)
                     if scale == 1.0:
                         dialog.copy_button.click()
