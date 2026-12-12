@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel, QLayout, QPushButton, QSizePolicy,
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy,
                                QStyle, QVBoxLayout, QWidget)
 
 from ..i18n import tr
@@ -161,6 +161,51 @@ class FormDialog(QDialog):
         layout.addWidget(buttons)
         if fields:
             QTimer.singleShot(0, fields[0][2].setFocus)
+
+
+class SaveChangesDialog(QDialog):
+    """«Сохранить изменения?» in the style of the application (the standard QMessageBox looked cramped and
+    showed Save / Discard / Cancel in English). exec_choice() -> "save" | "discard" | "cancel"."""
+
+    def __init__(self, parent, file_name=""):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Несохранённые изменения"))
+        self.setMinimumWidth(500)
+        self.choice = "cancel"
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 18)
+        layout.setSpacing(8)
+        question = (tr("Сохранить изменения в «{name}»?").format(name=file_name) if file_name
+                    else tr("Сохранить изменения в проекте?"))
+        layout.addWidget(label(question, heading=True, wrap=True))
+        layout.addWidget(label(tr("Если не сохранить, правки после последнего сохранения пропадут."), muted=True, wrap=True))
+        layout.addSpacing(14)
+        # Three equal buttons across the whole width, under the text: the same picture in every language
+        # (right-aligned buttons of different widths looked shifted against the left-aligned text).
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.save_button = button(tr("Сохранить"), lambda: self._done("save"), primary=True)
+        self.discard_button = button(tr("Не сохранять"), lambda: self._done("discard"))
+        self.cancel_button = button(tr("Отмена"), self.reject)
+        buttons = (self.save_button, self.discard_button, self.cancel_button)
+        widest = max(widget.sizeHint().width() for widget in buttons)
+        for widget in buttons:
+            widget.setMinimumWidth(widest)
+            widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            row.addWidget(widget, 1)
+        layout.addLayout(row)
+        self.save_button.setDefault(True)            # Enter saves, Esc cancels
+        self.save_button.setAutoDefault(True)
+        QTimer.singleShot(0, self.save_button.setFocus)
+
+    def _done(self, choice):
+        self.choice = choice
+        self.accept()
+
+    def exec_choice(self) -> str:
+        self.choice = "cancel"
+        self.exec()
+        return self.choice
 
 
 class QtAfter:

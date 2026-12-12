@@ -14,6 +14,18 @@ IS-2 file format notes): constructions (alternative = 2 branches, loop =
 most 6×6 blocks, "one element finds one parameter, every parameter is found
 once and before it is used", parameters with an object and a group, names
 that end with the sign of the parameter, Примечание of elements.
+
+Course rules of the skill «is2-decomposition» v2 (teacher's corrections):
+  * blocks inside the branches of an alternative have NO arguments: every
+    argument the branches use is a «?» cell of the alternative itself
+    (``branch_argument_moves`` / ``hoist_branch_arguments`` move them);
+  * the alternative's «?» parameters are found before the alternative;
+  * a Примечание is one of: «Определяется специалистом», «По таблице N»,
+    «По формуле (N): …», «Константа: …», and matches the formalization;
+  * a block «Определяется специалистом» has no arguments;
+  * every block of the student's part starts with Выбор / Расчет / Определение;
+  * Greek letters are allowed in block names (book designation before the
+    sign), not in signs, parameter names or Примечания.
 """
 from __future__ import annotations
 
@@ -26,6 +38,8 @@ CH_FUNC, CH_ARG, CH_DEFAULT, CH_ALT, CH_LOOP = 42, 43, 46, 63, 33
 LLM_CHARS = "·×−–—≤≥≠→′’“”«»√∞±"
 GREEK = re.compile("[Ͱ-Ͽ]")
 NAME_START = ("Выбор", "Расчет", "Расчёт", "Определение")
+MARK_KINDS = ("Определяется специалистом", "По таблице", "По формуле", "Константа:")
+MARK_HELP = "«Определяется специалистом», «По таблице N», «По формуле (N): …» или «Константа: …»"
 FORMAL = {0: "аналитическая", 1: "эмпирическая", 2: "алгоритмическая", 3: "статистическая"}
 TYPE_NAME = {ELEMENT: "элемент", ALTERNATIVE: "альтернатива", SEQUENCE: "последовательность", LOOP: "цикл"}
 
@@ -151,7 +165,7 @@ def check(root, *, partial: bool = False) -> list[Finding]:
     _sheets(m, add)
     _parameters(m, add)
     star, plus, alt_arg, loop_params = _matrix(m, add)
-    _names_and_marks(m, add, star)
+    _names_and_marks(m, add, star, plus)
     _course(m, add, star, plus, alt_arg, loop_params, partial)
     order = {"error": 0, "warning": 1, "info": 2}
     return sorted(out, key=lambda f: (order.get(f.level, 3), _code_key(f.code), f.message))
@@ -199,10 +213,11 @@ def _structure(m: _Model, add):
             add("error", f"в последовательности {len(kids)} блоков, допустимо не больше 6 (сгруппируйте или вынесите на лист)", ident, "seq-6")
         if kind != ELEMENT and node.get("mark"):
             add("warning", "Примечание у составного блока (оно бывает только у элементов)", ident, "mark-composite")
-    for ident, (level, number) in m.pos.items():
-        node = m.pds[ident]
-        if (_int(node.get("level")), _int(node.get("number"))) != (level, number):
-            add("info", f"атрибуты level/number не совпадают с положением блока (перенумеруйте z…)", ident, "numbering")
+    stale = [ident for ident, (level, number) in m.pos.items()
+             if (_int(m.pds[ident].get("level")), _int(m.pds[ident].get("number"))) != (level, number)]
+    if stale:                     # one hint: «Перенумеровать z…» fixes all of them at once
+        add("info", f"у {len(stale)} блок(ов) атрибуты level/number не совпадают с положением в дереве "
+            "(кнопка «Перенумеровать z…»)", stale[0], "numbering")
 
 
 # ---- sheets ---------------------------------------------------------------------------------------
@@ -344,16 +359,25 @@ def _matrix(m: _Model, add):
     for action in order:
         if m.type(action) == ELEMENT and action not in per_element:
             add("warning", "у элемента нет функции (*): какой параметр он находит?", action, "no-function")
+    for alt, action, param in _branch_moves(m, star, plus, loop_params):
+        if param in alt_arg.get(alt, []):
+            text = (f"лишний «+» {m.sign[param]}: это уже аргумент «?» альтернативы {m.where(alt)}, "
+                    "ИС-2 сама показывает его в форме D ветвей (будет дубль)")
+        else:
+            text = (f"«+» {m.sign[param]} у блока ветви: аргументы ветвей ставятся только у альтернативы "
+                    f"{m.where(alt)} ячейкой «?» (кнопка «Перенести аргументы ветвей»)")
+        add("warning", text, action, "branch-arg")
     for alt, params in alt_arg.items():
-        branch = set()
-        for child in m.kids.get(alt, []):
-            branch |= m.subtree(child)
+        inside = {p for p, actions in star.items() if any(x in m.subtree(alt) for x in actions)}
+        leaves = [position[x] for x in m.subtree(alt) if x in position]
+        if not leaves:
+            continue
         for param in params:
-            if param in loop_params:
+            if param in loop_params or param in inside or not star.get(param):
                 continue
-            for action in plus.get(param, []):
-                if action in branch:
-                    add("warning", f"лишний «+» {m.sign[param]}: аргумент альтернативы ИС-2 добавляет в ветви сама (будет дубль в форме D)", action, "alt-arg-dup")
+            if min(position.get(x, 10**9) for x in star[param]) > min(leaves):
+                add("error", f"аргумент альтернативы {m.sign[param]} находится после альтернативы: "
+                    "найдите его раньше отдельным блоком", alt, "alt-arg-late")
     for ident in m.pds:
         if m.type(ident) == ALTERNATIVE and not alt_arg.get(ident):
             add("warning", "у альтернативы не задан аргумент (?), по которому выбирается ветвь", ident, "alt-arg")
@@ -376,18 +400,51 @@ def _own_part(m: _Model):
     return set(m.pds)
 
 
-def _names_and_marks(m: _Model, add, star):
+def _mark(m: _Model, add, ident, node, plus):
+    """Примечание: only how the parameter is obtained, in one of four forms, matching the formalization."""
+    mark = (node.get("mark") or "").strip()
+    if not mark:
+        add("warning", "пустое Примечание: " + MARK_HELP, ident, "mark-empty")
+        return
+    if "  " in (node.get("mark") or "") or mark.endswith("."):
+        add("info", "двойной пробел или точка в конце Примечания", ident, "mark-style")
+    bad = _typography(mark)
+    if bad:
+        add("warning", f"в Примечании есть символы {bad}: формулы латиницей, <=, *, обычный дефис", ident, "typography")
+    if "+-" in mark or "-+" in mark:
+        add("warning", "знак +- в Примечании: две формулы делаются альтернативой из двух ветвей", ident, "mark-plusminus")
+    if not mark.startswith(MARK_KINDS):
+        add("warning", "Примечание пишется только так: " + MARK_HELP, ident, "mark-format")
+    elif re.match(r"По таблиц\S*\s+\S+\s+\S", mark):
+        add("info", "после «По таблице N» ничего не пишут: признаки выбора строки — это аргументы «+» в матрице", ident, "mark-table-extra")
+    formal = _int(node.get("formalization"), -1)
+    expected = {0: ("По формуле",), 1: ("Определяется специалистом", "Константа:"), 3: ("По таблице",)}.get(formal)
+    if expected and mark.startswith(MARK_KINDS) and not mark.startswith(expected):
+        add("warning", f"степень формализации «{FORMAL[formal]}», а Примечание «{mark.split(':')[0][:30]}…»: "
+            "формула — аналитическая, таблица — статистическая, специалист или константа — эмпирическая", ident, "mark-formal")
+    if mark.startswith("Определяется специалистом"):
+        used = [m.sign[p] for p, actions in plus.items() if ident in actions]
+        if used:
+            add("warning", "блок «Определяется специалистом» не имеет аргументов (сейчас: " + ", ".join(used) + ")", ident, "expert-args")
+
+
+def _names_and_marks(m: _Model, add, star, plus):
     signs = set(m.sign.values())
     finds = {action: param for param, actions in star.items() for action in actions}
     own = _own_part(m)
     for ident, node in m.pds.items():
         name, kind = node.get("name", ""), m.type(ident)
         texts = name + "".join(a.get("text", "") for a in node.findall("alts"))
-        bad = _typography(texts)
+        # the book designation before the sign may be Greek («(σHP), sHP»): only other typography is flagged
+        bad = "".join(c for c in _typography(texts) if not GREEK.match(c))
         if bad:
-            add("warning", f"в имени есть символы {bad}: пишите <=, обычный дефис, alpha1 вместо греческих букв", ident, "typography")
+            add("warning", f"в имени есть символы {bad}: пишите <=, обычный дефис, без «ёлочек»", ident, "typography")
+        if kind != ALTERNATIVE and node.findall("alts"):
+            add("warning", "условия ветвей (alts) у блока, который не альтернатива (остались после изменения конструкции)", ident, "alts-leftover")
         if ident not in own:
             continue
+        if "Расчёт" in name:
+            add("info", "«Расчет» пишется без «ё», как в заготовке", ident, "name-yo")
         tail = re.split(r"[,\s]+", name.strip())[-1] if name.strip() else ""
         if kind == ELEMENT:
             found = m.sign.get(finds.get(ident, ""), "")
@@ -396,26 +453,13 @@ def _names_and_marks(m: _Model, add, star):
             elif not found and tail not in signs:
                 add("info", f"имя не заканчивается знаком параметра (сейчас «{tail}»)", ident, "name-tail")
             if not name.startswith(NAME_START):
-                add("info", "имя элемента обычно начинается с «Выбор», «Расчет» или «Определение»", ident, "name-start")
-            mark = node.get("mark") or ""
-            if not mark.strip():
-                add("warning", "пустое Примечание: формула с номером, «табл. N по …», «Определяется специалистом» или константа", ident, "mark-empty")
-            else:
-                if "  " in mark or mark.rstrip().endswith("."):
-                    add("info", "двойной пробел или точка в конце Примечания", ident, "mark-style")
-                bad = _typography(mark)
-                if bad:
-                    add("warning", f"в Примечании есть символы {bad}", ident, "typography")
-                formal = _int(node.get("formalization"), -1)
-                low = mark.lower()
-                if formal == 3 and "табл" not in low:
-                    add("info", "статистический блок: в Примечании обычно «табл. N по …»", ident, "mark-formal")
-                if formal == 1 and "специалист" not in low and not re.search(r"\d", mark):
-                    add("info", "эмпирический блок: «Определяется специалистом» или значение константы", ident, "mark-formal")
-                if formal == 0 and "=" not in mark and "специалист" in low:
-                    add("warning", "аналитический блок, но в Примечании «Определяется специалистом» (это эмпирический)", ident, "mark-formal")
-        elif tail and tail not in signs and kind in (SEQUENCE, ALTERNATIVE):
-            add("info", f"имя составного блока обычно заканчивается знаком параметра, который он находит (сейчас «{tail}»)", ident, "name-tail")
+                add("warning", "имя блока начинается с «Выбор», «Расчет» или «Определение»", ident, "name-start")
+            _mark(m, add, ident, node, plus)
+        elif kind in (SEQUENCE, ALTERNATIVE):
+            if tail and tail not in signs:
+                add("info", f"имя составного блока заканчивается знаком параметра, который он находит (сейчас «{tail}»)", ident, "name-tail")
+            if not name.startswith(NAME_START):
+                add("info", "имя блока (и заголовка последовательности или альтернативы) начинается с «Выбор», «Расчет» или «Определение»", ident, "name-start")
 
 
 # ---- course work: objects, z32 -----------------------------------------------------------------------
@@ -446,3 +490,96 @@ def _course(m: _Model, add, star, plus, alt_arg, loop_params, partial):
             add("warning", "проверочный расчёт: у последней альтернативы нет аргумента delta (?)", last, "check-tail")
     elif not partial and not any(x in m.subtree(last) for x in star.get("2", [])):
         add("info", f"проектировочный расчёт: последний шаг z32 обычно находит {sign}", last, "design-tail")
+
+
+# ---- arguments of branch blocks -> the alternative --------------------------------------------------
+def _branch_moves(m: _Model, star, plus, loop_params):
+    """(alternative, block, param) for every «+» on a block inside the branches of an alternative.
+
+    The block's nearest alternative ancestor takes the argument. Parameters found (*) inside that
+    alternative stay where they are (they cannot be used before they are found), and so does the
+    loop counter of the template (i)."""
+    nearest = {}
+    for ident in m.pds:
+        current = m.parent.get(ident)
+        while current is not None and m.type(current) != ALTERNATIVE:
+            current = m.parent.get(current)
+        if current is not None:
+            nearest[ident] = current
+    found_inside = {}
+    moves = []
+    for param, actions in sorted(plus.items(), key=lambda item: _int(item[0])):
+        if param in loop_params:
+            continue
+        for action in actions:
+            alt = nearest.get(action)
+            if alt is None:
+                continue
+            if alt not in found_inside:
+                subtree = m.subtree(alt)
+                found_inside[alt] = {p for p, xs in star.items() if any(x in subtree for x in xs)}
+            if param not in found_inside[alt]:
+                moves.append((alt, action, param))
+    return sorted(moves, key=lambda move: (_code_key(m.code.get(move[0], "")), _code_key(m.code.get(move[1], ""))))
+
+
+def _cells(m: _Model):
+    star, plus, loops = collections.defaultdict(list), collections.defaultdict(list), set()
+    matrix = m.root.find(".//primaryModel/matrix")
+    for cell in ([] if matrix is None else list(matrix)):
+        if cell.tag != "AElement" or cell.get("type") != "4":
+            continue
+        char, action, param = _int(cell.get("char")), cell.get("e1", ""), cell.get("e2", "")
+        if char == CH_FUNC:
+            star[param].append(action)
+        elif char == CH_ARG:
+            plus[param].append(action)
+        elif char == CH_LOOP:
+            loops.add(param)
+    return star, plus, loops
+
+
+def branch_argument_moves(root):
+    """What hoist_branch_arguments would do: [(alternative code, block code, sign), ...]."""
+    m = _Model(root)
+    if len(m.top) != 1:
+        return []
+    star, plus, loops = _cells(m)
+    return [(m.where(alt), m.where(action), m.sign.get(param, param))
+            for alt, action, param in _branch_moves(m, star, plus, loops)]
+
+
+def hoist_branch_arguments(root) -> int:
+    """Teacher's rule: remove the «+» of branch blocks and put the parameters on their alternative
+    as «?» cells (once each). Returns the number of «+» cells removed."""
+    import xml.etree.ElementTree as ET
+    m = _Model(root)
+    if len(m.top) != 1:
+        return 0
+    star, plus, loops = _cells(m)
+    moves = _branch_moves(m, star, plus, loops)
+    if not moves:
+        return 0
+    matrix = root.find(".//primaryModel/matrix")
+    remove = {(action, param) for _alt, action, param in moves}
+    existing = {(c.get("e1"), c.get("e2")) for c in matrix if _int(c.get("char")) == CH_ALT}
+    removed = 0
+    for cell in list(matrix):
+        if _int(cell.get("char")) == CH_ARG and (cell.get("e1"), cell.get("e2")) in remove:
+            matrix.remove(cell)
+            removed += 1
+    for alt, _action, param in moves:
+        if (alt, param) not in existing:
+            existing.add((alt, param))
+            ET.SubElement(matrix, "AElement", {"e1": alt, "e3": "0", "e2": param, "id": "0", "name": "",
+                                               "char": str(CH_ALT), "power": "1", "type": "4"})
+    return removed
+
+
+def hoist_summary(doc):
+    """Lines for the preview of «Перенести аргументы ветвей», or [] when there is nothing to move."""
+    moves = branch_argument_moves(doc.root)
+    by_alt = {}
+    for alt, block, sign in moves:
+        by_alt.setdefault(alt, []).append(f"{sign} (из {block})")
+    return [f"{alt}: «?» " + ", ".join(items) for alt, items in by_alt.items()]

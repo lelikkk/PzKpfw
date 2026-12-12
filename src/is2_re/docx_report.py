@@ -123,8 +123,8 @@ def _fill_title_page(document, doc, options):
     """Fill the university title page (assets/title_page.docx); everything else in it stays as is."""
     year = str(date.today().year)
     tables = document.tables
-    if options.group.strip():                       # «ГРУППЫ ИДБ-24-17»
-        _set_text(tables[1].rows[0].cells[5].paragraphs[0], options.group.strip())
+    # «ГРУППЫ …»: always replaced, so that an empty group does not leave the template's ИДБ-24-17
+    _set_text(tables[1].rows[0].cells[5].paragraphs[0], options.group.strip())
     if options.author.strip():                      # line under «СТУДЕНТА … КУРСА …»
         _set_text(tables[2].rows[0].cells[0].paragraphs[0], options.author.strip())
     topic = options.topic.strip() or doc.root.get('name', '')
@@ -223,7 +223,7 @@ def create_report(doc, options=ReportOptions()):
             caption = document.add_paragraph()
             _plain(caption, space_after=12)
             if ident not in children:
-                caption_text = tr('Рисунок {number}. Декомпозиция корневого {code}')
+                caption_text = tr('Рисунок {number}. Декомпозиция корневого действия {code}')
             else:
                 caption_text = tr('Рисунок {number}. Декомпозиция действия {code}')
             caption.add_run(caption_text.format(number=number, code=code))

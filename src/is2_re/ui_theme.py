@@ -98,6 +98,16 @@ def remember_recent_file(path) -> list[str]:
     return items
 
 
+def load_wheel_zoom() -> bool:
+    """Mouse wheel over a diagram: True (default) zooms, False scrolls (zoom with Ctrl)."""
+    value = _load_preferences().get('wheel_zoom', True)
+    return value if isinstance(value, bool) else True
+
+
+def save_wheel_zoom(enabled: bool) -> bool:
+    return _save_preference('wheel_zoom', bool(enabled))
+
+
 def load_spd_tree_visible() -> bool:
     """Simple mode shows the action tree only on request (default: hidden)."""
     value = _load_preferences().get('spd_tree', False)

@@ -10,7 +10,8 @@ from __future__ import annotations
 from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF,
                            QTransform)
-from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView, QPlainTextEdit
+from PySide6.QtWidgets import (QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView,
+                               QPlainTextEdit)
 
 from ..coursework import CourseScene, edge_paths
 from .theme import DIAGRAM
@@ -26,6 +27,57 @@ def _font(size, bold=False):
     font.setBold(bold)
     font.setHintingPreference(QFont.PreferNoHinting)   # smooth scaling, no jumps between sizes
     return font
+
+
+PAD = 4.0          # px around a text item: room for glyphs the font draws past their measured box
+
+
+class PaddedText(QGraphicsSimpleTextItem):
+    """Text on a sheet (names, codes, the structural symbols [ ? { * + next to blocks). Its bounding box has a
+    margin, so a repaint that touches the glyph always repaints the item too; it paints with its own saved
+    painter state and ignores mouse clicks (they go through to the view, like a click on empty space)."""
+
+    def __init__(self, text, font):
+        super().__init__(text)
+        self.setFont(font)
+        self.setAcceptedMouseButtons(Qt.NoButton)
+
+    def boundingRect(self):
+        return super().boundingRect().adjusted(-PAD, -PAD, PAD, PAD)
+
+    def shape(self):
+        path = QPainterPath()
+        path.addRect(super().boundingRect())
+        return path
+
+    def paint(self, painter, option, widget=None):
+        painter.save()
+        super().paint(painter, option, widget)
+        painter.restore()
+
+
+class MarkItem(QGraphicsItem):
+    """A structural symbol between blocks (the «+» of a loop). Paints with its own saved painter state and lies
+    above the links, so a repaint of the neighbouring blocks cannot hide it."""
+
+    def __init__(self, text, anchor: QPointF, colour: QColor):
+        super().__init__()
+        self.text, self.colour, self.font = text, colour, _font(12, True)
+        metrics = QFontMetricsF(self.font)
+        self.rect = QRectF(0, 0, metrics.horizontalAdvance(text) + 4, metrics.height())
+        self.setPos(anchor.x() - 2, anchor.y() - self.rect.height() / 2)
+        self.setZValue(1)
+        self.setAcceptedMouseButtons(Qt.NoButton)      # clicks go through to the view (pan), as on empty space
+
+    def boundingRect(self):
+        return self.rect.adjusted(-PAD, -PAD, PAD, PAD)
+
+    def paint(self, painter, option, widget=None):
+        painter.save()
+        painter.setFont(self.font)
+        painter.setPen(self.colour)
+        painter.drawText(self.rect, Qt.AlignCenter, self.text)
+        painter.restore()
 
 
 class NodeItem(QGraphicsObject):
@@ -47,7 +99,7 @@ class NodeItem(QGraphicsObject):
         self.setToolTip(f"{node.code}\n{node.title}")
 
     def boundingRect(self):
-        return QRectF(-1, -1, self.w + 5, self.h + 6)
+        return QRectF(-3, -3, self.w + 7, self.h + 8)       # shadow (+2, +3) and the 2.4 px selection frame
 
     def set_selected(self, value):
         if value != self.selected:
@@ -230,9 +282,7 @@ class DiagramScene(QGraphicsScene):
             self.addPath(seq, QPen(QColor(c["seq"]), 1.3))
             self.addPath(seq_arrows, QPen(Qt.NoPen), QBrush(QColor(c["seq"])))
         for x, y in loop_marks:
-            text = self.addSimpleText("+", _font(12, True))
-            text.setBrush(QColor(c["ink"]))
-            text.setPos(x, y - 10)
+            self.addItem(MarkItem("+", QPointF(x, y), QColor(c["ink"])))
         for node in scene.nodes:
             item = NodeItem(node, scene, c, mark=marks.get(node.ident, ""), sheet_head=node.ident in sheet_heads)
             self.addItem(item)
@@ -329,9 +379,10 @@ class SheetScene(DiagramScene):
                     font = fonts[size] = QFont("Arial")
                     font.setPixelSize(int(size))
                     font.setHintingPreference(QFont.PreferNoHinting)
-                text = self.addSimpleText(value, font)
+                text = PaddedText(value, font)
+                self.addItem(text)
                 text.setBrush(QColor(c["ink"]))
-                box = text.boundingRect()
+                box = QGraphicsSimpleTextItem.boundingRect(text)        # the text itself, without the margin
                 dx = {"start": 0, "middle": -box.width() / 2, "end": -box.width()}[anchor]
                 text.setPos(x + dx, y - box.height() / 2)
         self.addPath(plain, QPen(QColor(c["edge"]), 1.1))
@@ -378,8 +429,20 @@ class InlineEditor(QPlainTextEdit):
         self.finish(True)
 
 
+def wheel_hint(capital=False) -> str:
+    """How the wheel works now, for the hint lines under the diagrams."""
+    from ..i18n import tr
+    text = (tr("колесо — масштаб, Shift + колесо — вбок, Ctrl + колесо — вверх-вниз") if DiagramView.wheel_zooms
+            else tr("Ctrl + колесо — масштаб"))
+    return text[:1].upper() + text[1:] if capital else text
+
+
 class DiagramView(QGraphicsView):
-    """Canvas with animated zoom (Ctrl + wheel, pinch) and smooth scrolling."""
+    """Canvas with animated zoom (wheel or Ctrl + wheel, pinch) and smooth scrolling."""
+
+    # A mouse wheel zooms (the diagram is mostly looked at as a whole); a touchpad keeps panning
+    # with two fingers. False: the old behaviour, the wheel scrolls and Ctrl + wheel zooms.
+    wheel_zooms = True
 
     selected = Signal(str)          # block clicked
     opened = Signal(str)            # block double-clicked
@@ -391,8 +454,14 @@ class DiagramView(QGraphicsView):
         self.diagram = (scene_class or DiagramScene)(self)
         self.setScene(self.diagram)
         self.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
-        self.setViewportUpdateMode(QGraphicsView.SmartViewportUpdate)
-        self.setOptimizationFlags(QGraphicsView.DontSavePainterState)
+        # The whole viewport is repainted on every update. With partial updates, glyphs that the font draws a
+        # little outside the box Qt measured for them (Windows, 125-150 % scaling) were painted over by the
+        # background when a neighbouring block repainted (a click, a hover, a selection) and came back only when
+        # the tab was rebuilt. A sheet has at most a few hundred items, a full repaint costs nothing here.
+        self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
+        # No DontSavePainterState: the blocks change pen, brush and font while painting, and with that flag the
+        # change leaked into items painted after them in a partial repaint (the loop «+» vanished after a click
+        # and came back only when the scene was rebuilt).
         self.setTransformationAnchor(QGraphicsView.NoAnchor)
         self.setResizeAnchor(QGraphicsView.NoAnchor)
         self.setDragMode(QGraphicsView.NoDrag)
@@ -495,7 +564,13 @@ class DiagramView(QGraphicsView):
         mods = event.modifiers()
         pixel = event.pixelDelta()
         angle = event.angleDelta()
-        if mods & Qt.ControlModifier:
+        # A notched mouse wheel sends multiples of 120 and no pixel delta; touchpads (and free-spinning
+        # wheels) send pixel deltas or small steps, and keep panning.
+        mouse_wheel = pixel.isNull() and angle.x() == 0 and angle.y() != 0 and angle.y() % 120 == 0
+        zoom_gesture = bool(mods & Qt.ControlModifier)
+        if self.wheel_zooms and mouse_wheel and not (mods & Qt.ShiftModifier):
+            zoom_gesture = not zoom_gesture         # wheel zooms, Ctrl + wheel scrolls up and down
+        if zoom_gesture:
             steps = angle.y() / 120.0 if angle.y() else pixel.y() / 60.0
             if steps:
                 self.zoom_by(1.15 ** steps, event.position())

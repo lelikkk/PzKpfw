@@ -1,6 +1,6 @@
 name: Release installer
 
-# Tag push vX.Y.Z  -> build, test the installer on Windows, publish a GitHub release.
+# Release published (tag vX.Y.Z) -> build, test the installer on Windows, attach the files to that release.
 # Manual run       -> the same build and test; files are kept as a workflow artifact only.
 on:
   release:

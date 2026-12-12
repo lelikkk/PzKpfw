@@ -5,11 +5,11 @@ from .i18n import tr
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-# Names visible in the IS-2 examples; unknown groups remain editable by code.
+# The ten groups of the methodology (0..9); unknown codes remain editable by code.
 GROUP_NAMES = {
     '0': tr('Признаки связи'), '1': tr('Идентификаторы'), '2': tr('Наименование'),
-    '3': tr('Классификационные'), '5': tr('Размерные'), '6': tr('Временные'),
-    '8': tr('Кинематические'), '9': tr('Динамические'),
+    '3': tr('Классификационные'), '4': tr('Назначения'), '5': tr('Размерные'), '6': tr('Временные'),
+    '7': tr('Массы'), '8': tr('Кинематические'), '9': tr('Динамические'),
 }
 
 

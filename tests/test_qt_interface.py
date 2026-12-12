@@ -65,7 +65,10 @@ class QtInterfaceTests(unittest.TestCase):
         session = self.open()
         spd = self.window.pages["spd"]
         self.assertGreater(len(spd.view.diagram.nodes), 3)
-        self.assertEqual([spd.sheets.tabText(i) for i in range(spd.sheets.count())][:3], ["Общая схема", "z11", "z32"])
+        tabs = [spd.sheets.tabText(i) for i in range(spd.sheets.count())]
+        self.assertEqual(tabs[:2], ["z11", "z32"])              # the IS-2 sheets first, as in IS-2
+        self.assertEqual(tabs[-1], "Всё дерево")                # then the whole tree on one canvas
+        self.assertEqual(spd.sheets.tabText(spd.sheets.currentIndex()), "z11")   # opens on the root sheet
         decomposition = self.window.pages["decomposition"]
         # Hidden pages are rebuilt only when shown (keeps edits fast on big projects).
         self.assertIsNotNone(getattr(decomposition, "_stale_event", None))
@@ -74,6 +77,187 @@ class QtInterfaceTests(unittest.TestCase):
         self.assertIsNone(decomposition._stale_event)
         self.assertEqual(decomposition.tabs.count(), 14)          # «Полная диаграмма» + 13 sheets
         self.assertFalse(session.dirty)
+
+    def test_double_click_on_sheet_head_goes_back_up(self):
+        session = self.open()
+        from is2_re.specifications import action_code
+        code_of = lambda ident: action_code(session.doc.action(ident))
+        z32 = next(n.get("id") for n in session.doc.actions if action_code(n) == "z32")
+        spd = self.window.pages["spd"]
+        spd.open_block(z32)                                     # z32 on the z11 sheet -> its own sheet
+        self.pump()
+        self.assertEqual(spd.sheets.tabText(spd.sheets.currentIndex()), "z32")
+        spd.open_block(z32)                                     # its head on its own sheet -> back to z11
+        self.pump()
+        self.assertEqual(spd.sheets.tabText(spd.sheets.currentIndex()), "z11")
+        self.assertEqual(spd.selected_id, z32)
+        root = spd.focus_id
+        spd.open_block(root)                                    # the root sheet -> the whole tree
+        self.pump()
+        self.assertEqual(spd.sheets.tabText(spd.sheets.currentIndex()), "Всё дерево")
+        self.window.show_page("decomposition")
+        self.pump()
+        page = self.window.pages["decomposition"]
+        page._open(z32)
+        self.pump()
+        self.assertEqual(code_of(page.focus), "z32")
+        page._open(z32)                                         # back to the sheet z32 is drawn on
+        self.pump()
+        self.assertNotEqual(page.focus, z32)
+        self.assertIn(z32, page.view.diagram.nodes)
+
+    def test_feedback_after_an_action(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from is2_re.parameter_dialog import group_label
+        self.assertEqual([group_label(str(g)).split(" — ")[-1] for g in (4, 7)], ["Назначения", "Массы"])
+        session = self.open()
+        spd = self.window.pages["spd"]
+        ident = session.doc.actions[3].get("id")
+        spd.select(ident)
+        spd.inspector.name.setPlainText("Новое имя для проверки, x")
+        button = next(b for b in spd.inspector.findChildren(type(spd.add_child_button))
+                      if b.text() == "Сохранить свойства действия")
+        # The window is larger than the 800x600 offscreen screen, so the cursor cannot be put on this button
+        # here; button_under_cursor itself is checked on a small window below.
+        with mock.patch("is2_re.qtui.feedback.button_under_cursor", return_value=button):
+            QTest.mouseClick(button, Qt.LeftButton)
+            self.pump()
+        self.assertEqual(session.doc.action(ident).get("name"), "Новое имя для проверки, x")
+        self.assertTrue(self.window.feedback.toast.isVisible())                  # the note above the status bar
+        self.assertIn("Изменены свойства действия", self.window.feedback.toast.text())
+        self.assertIsNotNone(getattr(button, "_pz_flash", None))                 # «✓ Сохранено» on the button
+        self.assertIn("Сохранено", button._pz_flash.text())
+
+    def test_button_under_cursor(self):
+        from PySide6.QtGui import QCursor
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
+        from is2_re.qtui.feedback import button_under_cursor
+        box = QWidget()
+        button = QPushButton("Проба", box)
+        QVBoxLayout(box).addWidget(button)
+        box.resize(240, 120)
+        box.move(20, 20)
+        box.show()
+        self.pump()
+        QCursor.setPos(button.mapToGlobal(button.rect().center()))
+        self.assertIsNone(button_under_cursor())            # the cursor is there, but the mouse never entered
+        button.setAttribute(Qt.WA_UnderMouse, True)          # the mouse entered (Qt sets it on a real screen;
+        #                                                      offscreen cannot synthesize the Enter event)
+        self.assertIs(button_under_cursor(), button)
+        button.setEnabled(False)
+        QCursor.setPos(button.mapToGlobal(button.rect().center()))
+        self.assertIsNone(button_under_cursor())                               # disabled: no flash
+        box.close()
+
+    def test_save_changes_dialog(self):
+        from PySide6.QtCore import QTimer
+        from is2_re.qtui.widgets import SaveChangesDialog
+        session = self.open()
+        session.change("Тест", lambda d: d.update_action(d.actions[3].get("id"), name="Имя, b"))
+        dialog = SaveChangesDialog(self.window, "is2_sheets_variant2.is2")
+        self.assertEqual([b.text() for b in (dialog.save_button, dialog.discard_button, dialog.cancel_button)],
+                         ["Сохранить", "Не сохранять", "Отмена"])
+        self.assertGreaterEqual(dialog.minimumWidth(), 500)
+        QTimer.singleShot(0, dialog.discard_button.click)
+        self.assertEqual(dialog.exec_choice(), "discard")
+        with mock.patch("is2_re.qtui.widgets.SaveChangesDialog.exec_choice", return_value="cancel"):
+            self.assertFalse(self.window._confirm_discard())             # «Отмена»: stay
+        with mock.patch("is2_re.qtui.widgets.SaveChangesDialog.exec_choice", return_value="discard"):
+            self.assertTrue(self.window._confirm_discard())              # «Не сохранять»: go on, file untouched
+        self.assertTrue(session.dirty)
+
+    def test_save_changes_dialog_in_every_language(self):
+        from is2_re import i18n
+        from is2_re.qtui.widgets import SaveChangesDialog
+        previous = i18n.get_language()
+        try:
+            for locale in ("ru", "en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
+                i18n.set_language(locale, persist=False)
+                dialog = SaveChangesDialog(self.window, "variant13_chain.is2")
+                dialog.show()
+                self.pump(4)
+                buttons = (dialog.save_button, dialog.discard_button, dialog.cancel_button)
+                self.assertEqual(len({b.width() for b in buttons}), 1, locale)                  # equal buttons
+                for b in buttons:                                                                 # text fits
+                    self.assertGreaterEqual(b.width(), b.fontMetrics().horizontalAdvance(b.text()) + 20, locale)
+                left = min(b.geometry().left() for b in buttons)
+                right = dialog.width() - max(b.geometry().right() for b in buttons) - 1
+                self.assertEqual(left, right, locale)                                             # same margins
+                self.assertNotIn("Сохранить", dialog.save_button.text() if locale not in ("ru", "ru_pre1918") else "")
+                dialog.close()
+        finally:
+            i18n.set_language(previous, persist=False)
+
+    def test_hints_are_translated(self):
+        import json
+        import re
+        from is2_re.qtui.hints import HINTS
+        for locale in ("en", "de", "fr", "es", "uk", "el", "he", "ru_pre1918"):
+            path = Path(__file__).resolve().parents[1] / "src" / "is2_re" / "locales" / locale / "messages.json"
+            catalog = json.loads(path.read_text(encoding="utf-8"))
+            missing = [text for label, hint in HINTS.items() for text in (label, hint)
+                       if not catalog.get(text) and not re.fullmatch(r"[↑↓−+]|CSV…", text)]
+            self.assertEqual(missing, [], locale)
+
+    def test_hover_hints_and_their_switch(self):
+        from PySide6.QtCore import QEvent, QPoint
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtWidgets import QPushButton
+        from is2_re.qtui import hints
+        self.open()
+        spd = self.window.pages["spd"]
+        self.assertIn("последовательностью", hints.hint_for(spd.add_child_button.text()))
+        self.assertIn("элементом", hints.hint_for(spd.convert_button.text()))       # «Изменить конструкцию ▾»
+        self.assertIn("Лист z11:", spd.sheets.tabToolTip(0))                         # sheet tab: code and name
+        # every button of the SPD toolbar has a hint
+        for button in spd.findChildren(QPushButton):
+            if button.isVisibleTo(spd) and button.text().strip() and not button.toolTip():
+                self.assertTrue(hints.hint_for(button.text()), button.text())
+        event = QHelpEvent(QEvent.ToolTip, QPoint(5, 5), spd.add_child_button.mapToGlobal(QPoint(5, 5)))
+        previous = hints.enabled()
+        try:
+            hints.install(False)
+            self.assertTrue(hints._filter.eventFilter(spd.add_child_button, event))     # swallowed
+            hints.install(True)
+            self.assertTrue(hints._filter.eventFilter(spd.add_child_button, event))     # shown by the filter
+        finally:
+            hints.install(previous)
+
+    def test_mouse_wheel_zooms_and_touchpad_scrolls(self):
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+        from is2_re.qtui.diagram import DiagramView
+        self.open()
+        view = self.window.pages["spd"].view
+        view._zoom_anim.setDuration(0)
+
+        def wheel(pixel, angle, mods=Qt.NoModifier):
+            center = QPointF(view.viewport().width() / 2, view.viewport().height() / 2)
+            event = QWheelEvent(center, view.viewport().mapToGlobal(center.toPoint()).toPointF(), pixel, angle,
+                                Qt.NoButton, mods, Qt.NoScrollPhase, False)
+            view.wheelEvent(event)
+            self.pump()
+
+        previous = DiagramView.wheel_zooms
+        try:
+            DiagramView.wheel_zooms = True
+            view.zoom_to(1.0, animate=False)
+            wheel(QPoint(0, 0), QPoint(0, 120))                   # mouse notch: zoom in
+            self.assertGreater(view.zoom, 1.05)
+            zoom = view.zoom
+            wheel(QPoint(0, -30), QPoint(0, -30))                 # touchpad: pans, zoom unchanged
+            self.assertAlmostEqual(view.zoom, zoom)
+            wheel(QPoint(0, 0), QPoint(0, 120), Qt.ControlModifier)   # Ctrl + wheel scrolls now
+            self.assertAlmostEqual(view.zoom, zoom)
+            DiagramView.wheel_zooms = False                       # the old way: wheel scrolls
+            wheel(QPoint(0, 0), QPoint(0, -120))
+            self.assertAlmostEqual(view.zoom, zoom)
+            wheel(QPoint(0, 0), QPoint(0, -120), Qt.ControlModifier)
+            self.assertLess(view.zoom, zoom)
+        finally:
+            DiagramView.wheel_zooms = previous
 
     def test_select_block_from_another_sheet_opens_that_sheet(self):
         session = self.open()

@@ -83,7 +83,10 @@ QScrollArea, QScrollArea > QWidget > QWidget#ScrollBody {{ background: transpare
 QSplitter::handle {{ background: {p['bg']}; }}
 QSplitter::handle:hover {{ background: {p['border']}; }}
 QStatusBar {{ background: {p['bg']}; color: {p['muted']}; }}
-QStatusBar QLabel {{ color: {p['muted']}; }}
+QStatusBar QLabel {{ color: {p['muted']}; font-size: 11pt; }}
+QLabel[hint="true"] {{ font-size: 10.5pt; }}
+QMessageBox QLabel#qt_msgbox_label {{ min-width: 340px; }}
+QMessageBox QPushButton {{ min-width: 96px; }}
 QMenuBar {{ background: {p['bg']}; color: {p['ink']}; }}
 QMenuBar::item:selected {{ background: {p['selected']}; }}
 QMenu {{ background: {p['surface']}; color: {p['ink']}; border: 1px solid {p['border']}; padding: 4px; }}

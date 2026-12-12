@@ -6,10 +6,14 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
-from .rules import check
+from .rules import check, hoist_branch_arguments, hoist_summary
 
 LEVEL_LABEL = {"error": "Ошибка", "warning": "Внимание", "info": "Совет"}
 LEVEL_MARK = {"error": "✖", "warning": "▲", "info": "•"}
+HOIST_TOOLTIP = ("Правило преподавателя: у блоков внутри ветвей альтернативы аргументов нет, "
+                 "все их аргументы стоят у самой альтернативы ячейками «?». Кнопка снимает «+» с блоков ветвей "
+                 "и ставит «?» на альтернативу (с предпросмотром, отменяется Ctrl+Z).")
+
 
 
 class CheckPanel:
@@ -28,6 +32,11 @@ class CheckPanel:
         top.addWidget(self.auto)
         top.addStretch(1)
         layout.addLayout(top)
+        self.hoist = QPushButton("Перенести аргументы ветвей на альтернативы")
+        self.hoist.setToolTip(HOIST_TOOLTIP)
+        self.hoist.clicked.connect(self.hoist_arguments)
+        self.hoist.setEnabled(False)
+        layout.addWidget(self.hoist)
         self.summary = QLabel("Откройте проект .is2.")
         self.summary.setWordWrap(True)
         self.summary.setProperty("muted", True)
@@ -68,10 +77,12 @@ class CheckPanel:
         doc = self.api.document()
         if doc is None:
             self.findings = []
+            self.hoist.setEnabled(False)
             self.summary.setText("Откройте проект .is2.")
             self._fill()
             return
         self.findings = check(doc.root)
+        self.hoist.setEnabled(any(f.rule == "branch-arg" for f in self.findings))
         counts = {level: sum(1 for f in self.findings if f.level == level) for level in LEVEL_LABEL}
         if not self.findings:
             self.summary.setText("Замечаний нет: проект соответствует правилам.")
@@ -95,6 +106,16 @@ class CheckPanel:
             item.setToolTip(1, finding.message)
             item.setData(0, Qt.UserRole, finding.action_id)
             self.tree.addTopLevelItem(item)
+
+    def hoist_arguments(self):
+        doc = self.api.document()
+        summary = hoist_summary(doc) if doc is not None else []
+        if not summary:
+            self.run()
+            return
+        self.api.preview_change("Аргументы ветвей перенесены на альтернативы", summary,
+                                lambda d: hoist_branch_arguments(d.root))
+        self.run()
 
     def _open(self, item, _column=0):
         ident = item.data(0, Qt.UserRole)

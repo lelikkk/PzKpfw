@@ -20,7 +20,7 @@ from is2_re.coursework import spd_sheet_heads  # noqa: E402
 from is2_re.document import ProjectDocument  # noqa: E402
 from is2_re.specifications import action_code  # noqa: E402
 
-from is2_check.rules import check  # noqa: E402
+from is2_check.rules import branch_argument_moves, check, hoist_branch_arguments  # noqa: E402
 from ai_assistant import providers  # noqa: E402
 from ai_assistant.context import describe_project  # noqa: E402
 from ai_assistant.edits import EditError, EditPlan, parse_edit_blocks, strip_edit_blocks  # noqa: E402
@@ -36,9 +36,67 @@ def code_map(doc):
     return {action_code(n): n.get("id") for n in doc.actions}
 
 
+def to_skill_v2(doc):
+    """The sample was made before the teacher's corrections (skill v2): bring it to the new rules."""
+    ids = code_map(doc)
+    hoist_branch_arguments(doc.root)
+    for code, mark in (("z6.15", "Константа: C2 = 1"), ("z74", "Константа: C0 = 1"),
+                       ("z83", "Константа: C0 = 0,9"), ("z84", "Константа: C0 = 0,8")):
+        doc.update_action(ids[code], mark=mark, formalization="1")
+    doc.update_action(ids["z6.22"], mark="По таблице 1.4")
+    return doc
+
+
 class CheckRulesTests(unittest.TestCase):
+    def test_old_sample_has_no_errors(self):
+        self.assertEqual([f for f in check(load().root) if f.level == "error"], [])
+
     def test_clean_course_project_has_no_findings(self):
-        self.assertEqual([f for f in check(load().root) if f.level != "info"], [])
+        self.assertEqual([f for f in check(to_skill_v2(load()).root) if f.level != "info"], [])
+
+    def test_branch_arguments_move_to_the_alternative(self):
+        doc = load()
+        ids = code_map(doc)
+        moves = branch_argument_moves(doc.root)
+        self.assertIn(("z5.15", "z6.21", "bCalc"), moves)
+        self.assertEqual(len(moves), len([f for f in check(doc.root) if f.rule == "branch-arg"]))
+        removed = hoist_branch_arguments(doc.root)
+        self.assertEqual(removed, len(moves))
+        self.assertFalse(branch_argument_moves(doc.root))
+        cells = {(c.get("e1"), c.get("e2"), c.get("char")) for c in doc.root.find("./models/primaryModel/matrix")}
+        bcalc = next(p.get("id") for p in doc.params_node.findall("param") if p.get("sign") == "bCalc")
+        self.assertIn((ids["z5.15"], bcalc, "63"), cells)
+        self.assertNotIn((ids["z6.21"], bcalc, "43"), cells)
+        self.assertEqual(hoist_branch_arguments(doc.root), 0)         # idempotent
+        self.assertNotIn("branch-arg", {f.rule for f in check(doc.root)})
+
+    def test_mark_rules_of_the_skill(self):
+        doc = to_skill_v2(load())
+        ids = code_map(doc)
+        doc.update_action(ids["z55"], mark="F = 10^3*N/v (1.10)")                      # not one of the 4 forms
+        doc.update_action(ids["z57"], mark="По формуле: sigma0 = 1.8")                 # table block with a formula
+        doc.update_action(ids["z59"], mark="По формуле (1.12): sigmaF0 = A +- W*delta/D1")
+        doc.update_action(ids["z45"], name="Расчет допускаемого напряжения (σF), sigmaF")   # book designation: allowed
+        matrix = doc.root.find("./models/primaryModel/matrix")
+        import xml.etree.ElementTree as ET
+        ET.SubElement(matrix, "AElement", {"e1": ids["z53"], "e3": "0", "e2": "12", "id": "0", "name": "",
+                                           "char": "43", "power": "1", "type": "4"})   # specialist block with + D1
+        found = {(f.code, f.rule) for f in check(doc.root)}
+        self.assertIn(("z55", "mark-format"), found)
+        self.assertIn(("z57", "mark-formal"), found)
+        self.assertIn(("z59", "mark-plusminus"), found)
+        self.assertIn(("z53", "expert-args"), found)
+        self.assertNotIn(("z45", "typography"), found)
+
+    def test_alternative_argument_found_after_the_alternative(self):
+        doc = to_skill_v2(load())
+        ids = code_map(doc)
+        matrix = doc.root.find("./models/primaryModel/matrix")
+        import xml.etree.ElementTree as ET
+        sigma = next(p.get("id") for p in doc.params_node.findall("param") if p.get("sign") == "sigmaF")
+        ET.SubElement(matrix, "AElement", {"e1": ids["z52"], "e3": "0", "e2": sigma, "id": "0", "name": "",
+                                           "char": "63", "power": "1", "type": "4"})   # sigmaF is found later
+        self.assertIn(("z52", "alt-arg-late"), {(f.code, f.rule) for f in check(doc.root)})
 
     def test_constructions_and_matrix_rules(self):
         doc = load()

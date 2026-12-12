@@ -20,8 +20,12 @@ from ..coursework import build_course_scene, course_checklist, create_course_pro
 from ..document import ProjectDocument
 from ..i18n import tr
 from ..session import ProjectSession, SessionError
-from ..ui_theme import load_recent_files, load_theme, remember_recent_file, save_theme
+from ..ui_theme import (load_recent_files, load_theme, load_tooltips, load_wheel_zoom, remember_recent_file, save_theme,
+                        save_tooltips, save_wheel_zoom)
+from . import hints
+from .feedback import Feedback
 from .decomposition_page import DecompositionPage
+from .diagram import DiagramView, wheel_hint
 from .spd_page import SpdPage
 from .tables_page import MatrixPage, ObjectsPage, ParamsPage, SpecsPage
 from .theme import palette, style_sheet
@@ -154,6 +158,8 @@ class MainWindow(QMainWindow):
         self.session = ProjectSession()
         theme = load_theme()
         self.theme = theme if theme in ("dark", "light") else "dark"
+        DiagramView.wheel_zooms = load_wheel_zoom()
+        hints.install(load_tooltips())
         self.setWindowTitle("PzKpfw")
         self.resize(1440, 900)
         self.setAcceptDrops(True)
@@ -220,6 +226,7 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel(tr("Готово · откройте .is2 или создайте проект"))
         self.statusBar().addWidget(self.status_label, 1)
         self.statusBar().addPermanentWidget(QLabel("Ctrl+S — " + tr("сохранить") + " · Ctrl+Z — " + tr("отменить")))
+        self.feedback = Feedback(self)
 
         self.side_menu = SideMenu(self)
         self._refresh_pending = None
@@ -250,6 +257,21 @@ class MainWindow(QMainWindow):
             page.set_theme()
         self.dock.theme_changed()
 
+    def toggle_hints(self):
+        on = not hints.enabled()
+        hints.install(on)
+        save_tooltips(on)
+        self.show_status(tr("Подсказки при наведении: {state}").format(state=tr("включены") if on else tr("выключены")))
+
+    def toggle_wheel_zoom(self):
+        DiagramView.wheel_zooms = not DiagramView.wheel_zooms
+        save_wheel_zoom(DiagramView.wheel_zooms)
+        for page in self.pages.values():
+            if hasattr(page, "update_hint"):
+                page.update_hint()
+        self.show_status(tr("Колесо мыши: {mode}").format(
+            mode=tr("масштаб") if DiagramView.wheel_zooms else tr("прокрутка (масштаб — Ctrl + колесо)")))
+
     def toggle_theme(self):
         self.theme = "light" if self.theme == "dark" else "dark"
         save_theme(self.theme)
@@ -278,11 +300,15 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.file_label.setVisible(self.width() >= 1380)
+        if getattr(self, "feedback", None) is not None:
+            self.feedback.resized()
         if self.side_menu.is_open:
             self.side_menu._geometry()
 
     # ---- session events ------------------------------------------------------------------------------
     def _session_changed(self, event):
+        if getattr(self, "feedback", None) is not None:
+            self.feedback.changed(event)
         if event.kind == "edit":
             self.autosave.note_edit()
         if event.kind in ("open", "new", "restore", "close", "save"):
@@ -372,11 +398,12 @@ class MainWindow(QMainWindow):
     def _confirm_discard(self):
         if not self.session.dirty:
             return True
-        answer = QMessageBox.question(self, tr("Несохранённые изменения"), tr("Сохранить изменения?"),
-                                      QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
-        if answer == QMessageBox.Cancel:
+        from .widgets import SaveChangesDialog
+        name = self.session.path.name if self.session.path is not None else ""
+        answer = SaveChangesDialog(self, name).exec_choice()
+        if answer == "cancel":
             return False
-        if answer == QMessageBox.Save:
+        if answer == "save":
             return self.save()
         return True
 
@@ -443,6 +470,7 @@ class MainWindow(QMainWindow):
             return False
         remember_recent_file(path)
         self.recovery.discard()
+        self.feedback.saved(Path(path).name)
         text = tr("Сохранено: {path}").format(path=path)
         if backup is not None:
             text += " · " + tr("резервная копия: {name}").format(name=backup.path.name)
@@ -503,7 +531,8 @@ class MainWindow(QMainWindow):
                 return
             if written:
                 self._autosave_backed_up.add(path)
-                s.mark_saved_externally(snapshot)
+                if s.mark_saved_externally(snapshot):
+                    self.feedback.saved(path.name, auto=True)
                 self.show_status(tr("Автосохранено: {time}").format(time=stamp))
             else:
                 self.show_status(tr("Копия для восстановления: {time}").format(time=stamp))
@@ -580,6 +609,8 @@ class MainWindow(QMainWindow):
             (tr("Модули"), [(tr("Управление модулями…"), self.dock.manage_modules)] + self.dock.menu_commands()),
             (tr("Вид"), [
                 ((tr("Светлая тема") if self.theme == "dark" else tr("Тёмная тема")), self.toggle_theme),
+                ((("✓ " if DiagramView.wheel_zooms else "") + tr("Колесо мыши — масштаб схемы")), self.toggle_wheel_zoom),
+                ((("✓ " if hints.enabled() else "") + tr("Подсказки при наведении")), self.toggle_hints),
                 (tr("Классический интерфейс (Дополнительно, XML, граф)…"), self.open_classic),
             ]),
             (tr("Справка"), [(tr("О программе"), self.about)]),
@@ -696,4 +727,4 @@ class MainWindow(QMainWindow):
     def about(self):
         QMessageBox.about(self, tr("О программе"), f"<b>PzKpfw {__version__}</b><br>"
                           + tr("Редактор проектов ИС-2 (.is2). Лицензия GPL-3.0.") +
-                          "<br><br>" + tr("Ctrl+колесо — масштаб схемы, перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки."))
+                          "<br><br>" + tr("Схема: {wheel}; перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки.").format(wheel=wheel_hint()))

@@ -8,7 +8,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from .rules import Finding, check
+from .rules import Finding, check, hoist_branch_arguments, hoist_summary
 
 __all__ = ["register", "check", "Finding"]
 
@@ -27,6 +27,9 @@ class CheckPanel:
         top.pack(fill="x")
         ttk.Button(top, text="Проверить", style="Primary.TButton", command=self.run).pack(side="left")
         ttk.Checkbutton(top, text="Сразу после правок", variable=self.auto).pack(side="left", padx=(10, 0))
+        self.hoist = ttk.Button(frame, text="Перенести аргументы ветвей на альтернативы", command=self.hoist_arguments,
+                                state="disabled")
+        self.hoist.pack(fill="x", pady=(6, 0))
         self.summary = ttk.Label(frame, text="Откройте проект .is2.", style="Muted.TLabel", wraplength=340, justify="left")
         self.summary.pack(fill="x", pady=(8, 4))
         filters = ttk.Frame(frame)
@@ -84,6 +87,7 @@ class CheckPanel:
             self._fill()
             return
         self.findings = check(doc.root)
+        self.hoist.configure(state="normal" if any(f.rule == "branch-arg" for f in self.findings) else "disabled")
         counts = {level: sum(1 for f in self.findings if f.level == level) for level in LEVEL_LABEL}
         if not self.findings:
             text = "Замечаний нет: проект соответствует правилам."
@@ -94,6 +98,14 @@ class CheckPanel:
         self.summary.configure(text=text)
         self._colours()
         self._fill()
+
+    def hoist_arguments(self):
+        doc = self.api.document()
+        summary = hoist_summary(doc) if doc is not None else []
+        if summary:
+            self.api.preview_change("Аргументы ветвей перенесены на альтернативы", summary,
+                                    lambda d: hoist_branch_arguments(d.root))
+        self.run()
 
     def _fill(self):
         self.tree.delete(*self.tree.get_children())

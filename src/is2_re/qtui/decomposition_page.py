@@ -11,7 +11,7 @@ from ..coursework import sheet_actions, sheet_parent
 from ..decomposition_view import diagram_svg, primitives
 from ..i18n import tr
 from ..specifications import action_code
-from .diagram import DiagramView, SheetScene
+from .diagram import DiagramView, SheetScene, wheel_hint
 from .widgets import FlowLayout, button, label
 
 
@@ -50,7 +50,14 @@ class DecompositionPage(QWidget):
         self.view.opened.connect(self._open)
         self.view.selected.connect(lambda ident: self.view.diagram.select(ident))
         layout.addWidget(self.view, 1)
-        layout.addWidget(label(tr("Двойной щелчок по блоку открывает его лист. Ctrl + колесо — масштаб."), muted=True))
+        self.hint = label("", muted=True)
+        self.hint.setProperty("hint", True)
+        layout.addWidget(self.hint)
+        self.update_hint()
+
+    def update_hint(self):
+        self.hint.setText(tr("Двойной щелчок по блоку открывает его лист, по заголовку листа — возвращает назад. {wheel}.").format(
+            wheel=wheel_hint(capital=True)))
 
     @property
     def doc(self):
@@ -65,8 +72,11 @@ class DecompositionPage(QWidget):
         if keys != self._keys or [self.tabs.tabText(i) for i in range(self.tabs.count())] != titles:
             while self.tabs.count():
                 self.tabs.removeTab(0)
-            for title in titles:
-                self.tabs.addTab(title)
+            for key, title in zip(keys, titles):
+                index = self.tabs.addTab(title)
+                if key is not None:
+                    self.tabs.setTabToolTip(index, tr("Лист {code}: {name}").format(
+                        code=title, name=self.doc.action(key).get("name", "")))
             self._keys = keys
         self.tabs.setCurrentIndex(keys.index(self.focus) if self.doc else -1)
         self.tabs.blockSignals(False)

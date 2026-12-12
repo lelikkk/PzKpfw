@@ -15,7 +15,7 @@ from ..i18n import tr
 from ..is2_spd_view import is2_block_marks
 from ..specifications import (action_code, add_primary_link, parameter_code, primary_links, remove_primary_link)
 from ..ui_theme import load_spd_tree_visible, save_spd_tree_visible
-from .diagram import DiagramView
+from .diagram import DiagramView, wheel_hint
 from .widgets import FlowLayout, FormDialog, button, label
 
 KINDS = [("elementary", tr("Элементарное")), ("sequence", tr("Последовательность")),
@@ -35,7 +35,7 @@ class SpdPage(QWidget):
         self.setObjectName("Page")
         self.window = window
         self.focus_id = None
-        self.depth = 2
+        self.depth = None
         self.selected_id = None
         self._scene_key = None
         self._marks_cache = None
@@ -47,17 +47,14 @@ class SpdPage(QWidget):
         # ---- commands
         commands = QWidget()
         flow = FlowLayout(commands, spacing=5, line_spacing=5)
-        self.tree_button = button(tr("Дерево действий"), self._toggle_tree, checkable=True,
-                                  tooltip=tr("Показать или скрыть дерево действий слева от схемы."))
-        self.add_root_button = button(tr("+ Корневое"), self.add_root, tooltip=tr("Добавить действие верхнего уровня"))
-        self.add_child_button = button(tr("+ Дочернее"), self.add_child, primary=True,
-                                       tooltip=tr("Добавить действие внутрь выбранного"))
+        self.tree_button = button(tr("Дерево действий"), self._toggle_tree, checkable=True)
+        self.add_root_button = button(tr("+ Корневое"), self.add_root)
+        self.add_child_button = button(tr("+ Дочернее"), self.add_child, primary=True)
         self.insert_before_button = button(tr("Вставить до"), lambda: self.insert(False))
         self.insert_after_button = button(tr("Вставить после"), lambda: self.insert(True))
-        self.labels_button = button(tr("Условия ветвей…"), self.alternative_labels,
-                                    tooltip=tr("Тексты условий двух ветвей альтернативы"))
-        self.up_button = button("↑", lambda: self.move(-1), tooltip=tr("Выше"))
-        self.down_button = button("↓", lambda: self.move(1), tooltip=tr("Ниже"))
+        self.labels_button = button(tr("Условия ветвей…"), self.alternative_labels)
+        self.up_button = button("↑", lambda: self.move(-1))
+        self.down_button = button("↓", lambda: self.move(1))
         self.delete_button = button(tr("Удалить"), self.delete, danger=True)
         self.convert_button = QToolButton()
         self.convert_button.setText(tr("Изменить конструкцию") + " ▾")
@@ -66,15 +63,12 @@ class SpdPage(QWidget):
         for kind, text in KINDS:
             menu.addAction(text, lambda k=kind: self.convert(k))
         self.convert_button.setMenu(menu)
-        self.whole_button = button(tr("Вся декомпозиция"), lambda: self.show_scene(None, None),
-                                   tooltip=tr("Вся структура на одной схеме"))
         for widget in (self.tree_button, self.add_root_button, self.add_child_button, self.insert_before_button,
                        self.insert_after_button, self.labels_button, self.up_button, self.down_button,
-                       self.delete_button, self.convert_button, self.whole_button):
+                       self.delete_button, self.convert_button):
             flow.addWidget(widget)
-        self.renumber_button = button(tr("Перенумеровать z…"), self.renumber,
-                                      tooltip=tr("Назначить коды z11, z21, z3.10 по положению в дереве"))
-        self.fit_button = button(tr("Вписать"), lambda: self.view.fit(), tooltip="Ctrl+0")
+        self.renumber_button = button(tr("Перенумеровать z…"), self.renumber)
+        self.fit_button = button(tr("Вписать"), lambda: self.view.fit())
         flow.add_right(self.renumber_button)
         flow.add_right(self.fit_button)
         layout.addWidget(commands)
@@ -113,6 +107,7 @@ class SpdPage(QWidget):
         self.view.zoom_changed.connect(lambda _z: self._update_caption())
         center_layout.addWidget(self.view, 1)
         self.caption = label("", muted=True)
+        self.caption.setProperty("hint", True)
         from PySide6.QtWidgets import QSizePolicy
         self.caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # long hint must not widen the window
         center_layout.addWidget(self.caption)
@@ -158,13 +153,13 @@ class SpdPage(QWidget):
             return
         ids = {n.get("id", "") for n in doc.actions}
         if kind in ("open", "new", "restore"):
-            self.focus_id, self.depth = None, 2
+            self._show_root_sheet()
             self.selected_id = None
             self._pending_fit = True
         if self.selected_id not in ids:
             self.selected_id = None
         if self.focus_id is not None and self.focus_id not in ids:
-            self.focus_id, self.depth = None, 2
+            self._show_root_sheet()
         self._marks_cache = None
         self._refresh_sheets()
         self._refresh_tree()
@@ -202,17 +197,28 @@ class SpdPage(QWidget):
             return
         title = tr("Весь проект") if self.focus_id is None else action_code(doc.action(self.focus_id))
         scope = (tr("лист") if self.depth == SPD_SHEET_DEPTH else
-                 tr("глубина 2 + выходы альтернатив") if self.depth == 2 else tr("вся структура"))
+                 tr("глубина {depth}").format(depth=self.depth) if isinstance(self.depth, int) else tr("всё дерево"))
         self.caption.setText(tr("{title} · {scope} · {zoom}%{hint}").format(
             title=title, scope=scope, zoom=round(self.view.zoom * 100), hint="") +
-            "   " + tr("Ctrl + колесо — масштаб · перетаскивание по пустому месту — прокрутка · двойной щелчок — открыть лист"))
+            "   " + tr("{wheel} · перетаскивание по пустому месту — прокрутка · двойной щелчок — открыть лист").format(
+                wheel=wheel_hint(capital=True)))
+
+    def update_hint(self):
+        self._update_caption()
 
     # ---- sheets ------------------------------------------------------------------------------------
+    def _show_root_sheet(self):
+        """Start as IS-2 does: on the sheet of the root (z11); without actions, the whole tree."""
+        heads = spd_sheet_heads(self.doc) if self.doc is not None else []
+        self.focus_id, self.depth = (heads[0], SPD_SHEET_DEPTH) if heads else (None, None)
+
     def _sheet_list(self):
-        sheets = [(None, tr("Общая схема"))]
+        """The IS-2 sheets (z11, then decStr), and the whole tree on one canvas: no 6x6 limit,
+        zoom and scroll (the old «Общая схема» showed depth 2, i.e. almost the z11 sheet)."""
+        sheets = []
         if self.doc is not None:
             sheets += [(ident, action_code(self.doc.action(ident))) for ident in spd_sheet_heads(self.doc)]
-        return sheets
+        return sheets + [(None, tr("Всё дерево"))]
 
     def _refresh_sheets(self):
         sheets = self._sheet_list() if self.doc is not None else []
@@ -221,10 +227,13 @@ class SpdPage(QWidget):
         if keys != self._sheet_keys or [self.sheets.tabText(i) for i in range(self.sheets.count())] != [t for _, t in sheets]:
             while self.sheets.count():
                 self.sheets.removeTab(0)
-            for _key, text in sheets:
-                self.sheets.addTab(text)
+            for key, text in sheets:
+                index = self.sheets.addTab(text)
+                name = self.doc.action(key).get("name", "") if key is not None and self.doc is not None else ""
+                if name:
+                    self.sheets.setTabToolTip(index, tr("Лист {code}: {name}").format(code=text, name=name))
             self._sheet_keys = keys
-        current = self.focus_id if (self.focus_id is None and self.depth == 2) or self.depth == SPD_SHEET_DEPTH else "∅"
+        current = self.focus_id if (self.focus_id is None and self.depth is None) or self.depth == SPD_SHEET_DEPTH else "∅"
         index = keys.index(current) if current in keys else -1
         self.sheets.setCurrentIndex(index)
         self.sheets.blockSignals(False)
@@ -233,7 +242,7 @@ class SpdPage(QWidget):
     def _sheet_changed(self, index):
         if 0 <= index < len(self._sheet_keys):
             key = self._sheet_keys[index]
-            self.show_scene(key, 2 if key is None else SPD_SHEET_DEPTH)
+            self.show_scene(key, None if key is None else SPD_SHEET_DEPTH)
 
     def show_scene(self, focus, depth):
         self.focus_id, self.depth = focus, depth
@@ -252,7 +261,7 @@ class SpdPage(QWidget):
         if ident == self.focus_id and self.depth == SPD_SHEET_DEPTH:
             parent = spd_sheet_parent(self.doc, ident)
             if parent is None:
-                self.show_scene(None, 2)
+                self.show_scene(None, None)
             else:
                 self.show_scene(parent, SPD_SHEET_DEPTH)
             self.select(ident)
@@ -358,7 +367,7 @@ class SpdPage(QWidget):
         has_doc = doc is not None
         node = doc.action(self.selected_id) if has_doc and self.selected_id else None
         parent = self._parent(self.selected_id) if node is not None else None
-        for widget in (self.add_root_button, self.renumber_button, self.fit_button, self.whole_button, self.tree_button):
+        for widget in (self.add_root_button, self.renumber_button, self.fit_button, self.tree_button):
             widget.setEnabled(has_doc)
         for widget in (self.add_child_button, self.delete_button, self.convert_button):
             widget.setEnabled(node is not None)
@@ -585,7 +594,7 @@ class Inspector(QWidget):
         for key, text in STATUS:
             self.status.addItem(text, key)
         self.mark = QLineEdit()
-        self.mark.setPlaceholderText(tr("Формула (номер), «табл. N по …» или «Определяется специалистом»"))
+        self.mark.setPlaceholderText(tr("По формуле (N): …, По таблице N, Определяется специалистом или Константа: …"))
         self.mark.returnPressed.connect(self.apply)
         form.addRow(tr("Наименование"), self.name)
         form.addRow(tr("Степень формализации"), self.formal)
@@ -610,8 +619,7 @@ class Inspector(QWidget):
         row = FlowLayout(row_widget, spacing=5, line_spacing=5)
         self.add_function = button(tr("+ Функция (*)"), lambda: self.link("*"))
         self.add_argument = button(tr("+ Аргумент (+)"), lambda: self.link("+"))
-        self.add_alt_argument = button(tr("+ Аргумент (?)"), lambda: self.link("?"),
-                                       tooltip=tr("Параметр, по которому выбирается ветвь альтернативы"))
+        self.add_alt_argument = button(tr("+ Аргумент (?)"), lambda: self.link("?"))
         for widget in (self.add_function, self.add_argument, self.add_alt_argument):
             row.addWidget(widget)
         layout.addWidget(row_widget)
