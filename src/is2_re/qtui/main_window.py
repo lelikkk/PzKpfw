@@ -649,9 +649,8 @@ class MainWindow(QMainWindow):
                 ((("✓ " if hints.enabled() else "") + tr("Подсказки при наведении")), self.toggle_hints),
                 (tr("Классический интерфейс (Дополнительно, XML, граф)…"), self.open_classic),
             ]),
-            (tr("Справка"), [(tr("Виртуальный помощник Лелик"),
-                              [(tr("Показать экскурсию"), self.assistant.show_tour),
-                               (tr("Сменить облик"), self.assistant.toggle_skin)]),
+            (tr("Справка"), [(tr("Виртуальный помощник Лелик"), self.assistant.show_tour),
+                             (tr("Сменить облик"), self.assistant.toggle_skin),
                              (tr("О программе"), self.about)]),
         ]
 
