@@ -98,6 +98,15 @@ def remember_recent_file(path) -> list[str]:
     return items
 
 
+def load_assistant_tour_done() -> bool:
+    """True once the first-launch tour of the virtual assistant has been seen or dismissed."""
+    return bool(_load_preferences().get('assistant_tour_done', False))
+
+
+def save_assistant_tour_done(done: bool = True) -> bool:
+    return _save_preference('assistant_tour_done', bool(done))
+
+
 def load_wheel_zoom() -> bool:
     """Mouse wheel over a diagram: True (default) zooms, False scrolls (zoom with Ctrl)."""
     value = _load_preferences().get('wheel_zoom', True)

@@ -20,9 +20,10 @@ from ..coursework import build_course_scene, course_checklist, create_course_pro
 from ..document import ProjectDocument
 from ..i18n import tr
 from ..session import ProjectSession, SessionError
-from ..ui_theme import (load_recent_files, load_theme, load_tooltips, load_wheel_zoom, remember_recent_file, save_theme,
-                        save_tooltips, save_wheel_zoom)
+from ..ui_theme import (load_assistant_tour_done, load_recent_files, load_theme, load_tooltips, load_wheel_zoom,
+                        remember_recent_file, save_theme, save_tooltips, save_wheel_zoom)
 from . import hints
+from .assistant import Assistant
 from .feedback import Feedback
 from .decomposition_page import DecompositionPage
 from .diagram import DiagramView, wheel_hint
@@ -227,6 +228,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addWidget(self.status_label, 1)
         self.statusBar().addPermanentWidget(QLabel("Ctrl+S — " + tr("сохранить") + " · Ctrl+Z — " + tr("отменить")))
         self.feedback = Feedback(self)
+        self.assistant = Assistant(self)
 
         self.side_menu = SideMenu(self)
         self._refresh_pending = None
@@ -247,6 +249,8 @@ class MainWindow(QMainWindow):
         self.show_page("spd")
         self._update_chrome()
         self._refresh_all(None)
+        if load_assistant_tour_done() is False:      # first launch: Lelik greets on its own
+            QTimer.singleShot(700, self.assistant.show_tour)
 
     # ---- appearance --------------------------------------------------------------------------------
     def apply_theme(self):
@@ -256,6 +260,7 @@ class MainWindow(QMainWindow):
         for page in self.pages.values():
             page.set_theme()
         self.dock.theme_changed()
+        self.assistant.theme_changed()
 
     def toggle_hints(self):
         on = not hints.enabled()
@@ -302,6 +307,8 @@ class MainWindow(QMainWindow):
         self.file_label.setVisible(self.width() >= 1380)
         if getattr(self, "feedback", None) is not None:
             self.feedback.resized()
+        if self.assistant.isVisible():
+            self.assistant.reposition()
         if self.side_menu.is_open:
             self.side_menu._geometry()
 
@@ -359,6 +366,7 @@ class MainWindow(QMainWindow):
             (QKeySequence.Save, self.save), (QKeySequence("Ctrl+Shift+S"), self.save_as),
             (QKeySequence.Undo, self.undo), (QKeySequence("Ctrl+Y"), self.redo), (QKeySequence("Ctrl+Shift+Z"), self.redo),
             (QKeySequence("Ctrl+0"), self._fit_current), (QKeySequence("F1"), self.about),
+            (QKeySequence("Ctrl+H"), self.assistant.show_tour),
         ]
         for sequence, slot in bindings:
             shortcut = QShortcut(sequence, self)
@@ -613,7 +621,8 @@ class MainWindow(QMainWindow):
                 ((("✓ " if hints.enabled() else "") + tr("Подсказки при наведении")), self.toggle_hints),
                 (tr("Классический интерфейс (Дополнительно, XML, граф)…"), self.open_classic),
             ]),
-            (tr("Справка"), [(tr("О программе"), self.about)]),
+            (tr("Справка"), [(tr("Виртуальный помощник Лелик"), self.assistant.show_tour),
+                             (tr("О программе"), self.about)]),
         ]
 
     def _toggle_autosave_to_file(self):

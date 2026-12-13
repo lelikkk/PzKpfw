@@ -78,9 +78,15 @@ QScrollBar::handle {{ background: {p['border']}; border-radius: 4px; min-height:
 QScrollBar::handle:hover {{ background: {p['button_border']}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+QScrollArea QScrollBar:vertical {{ width: 7px; margin: 1px; }}
+QScrollArea QScrollBar::handle {{ background: transparent; border-radius: 3px; }}
+QScrollArea QScrollBar::handle:hover {{ background: {p['muted']}; }}
+QSplitter::handle:horizontal {{ width: 2px; }}
+QSplitter::handle:vertical {{ height: 2px; }}
 
 QScrollArea, QScrollArea > QWidget > QWidget#ScrollBody {{ background: transparent; border: none; }}
-QSplitter::handle {{ background: {p['bg']}; }}
+QGraphicsView {{ border: none; }}
+QSplitter::handle {{ background: transparent; }}
 QSplitter::handle:hover {{ background: {p['border']}; }}
 QStatusBar {{ background: {p['bg']}; color: {p['muted']}; }}
 QStatusBar QLabel {{ color: {p['muted']}; font-size: 11pt; }}

@@ -1377,5 +1377,15 @@
   "Страница проекта": "Project page",
   "Скопировано": "Copied",
   "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки, двойной щелчок по блоку — его лист.": "Drag — scroll, Ctrl+0 — fit, Ctrl+1…6 — tabs, double-click a block — its sheet.",
-  "Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?": "The coursework report is made by the “Coursework assistant” module. Open the module manager to install, enable or update it (version 1.3.0 is needed)?"
+  "Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?": "The coursework report is made by the “Coursework assistant” module. Open the module manager to install, enable or update it (version 1.3.0 is needed)?",
+  "Далее": "Next",
+  "Назад": "Back",
+  "Привет! Я — Лелик, помощник PzKpfw. Это открытая программа для построения декомпозиций действий: аналог ИС-2 со своим интерфейсом.": "Hi! I am Lelik, the assistant of PzKpfw. This is an open editor for action decompositions: an IS-2 analogue with its own interface.",
+  "Вкладка «Формирование СПД» — сердце программы: дерево действий и схема с сеткой. Ставьте последовательность, альтернативы и циклы; колесо мыши масштабирует схему.": "The «SPD construction» tab is the heart of the program: an action tree and a gridded diagram. Place sequences, alternatives and loops; the mouse wheel zooms the diagram.",
+  "«Декомпозиция» показывает полную диаграмму и отдельные листы составных действий (z11, z32…). Схему можно развернуть на весь экран и экспортнуть в SVG.": "«Decomposition» shows the full diagram and separate sheets of composite actions (z11, z32…). The diagram can be expanded to the whole screen and exported to SVG.",
+  "Вкладки «Параметры», «Объекты», «Спецификации» и «Матричная диаграмма» — для редактирования данных проекта и наглядной матрицы.": "The «Parameters», «Objects», «Specifications» and «Matrix diagram» tabs edit the project data and show the matrix.",
+  "Кнопка «☰ Меню» слева вверху открывает боковое меню: новый проект, открытие и сохранение, проверка, экспорт, модули, тема и справка.": "The «☰ Menu» button at the top left opens the side menu: new project, open and save, checks, export, modules, theme and help.",
+  "«Проверить проект» сверит файл с правилами ИС-2, а «Экспорт» соберёт отчёт в DOCX, схемы в SVG и матрицу в CSV. Автосохранение и резервные копии не дадут потерять работу.": "«Validate project» checks the file against the IS-2 rules, and «Export» builds a DOCX report, SVG diagrams and a CSV matrix. Autosave and backups keep your work safe.",
+  "Модули («Модули → Управление модулями…») добавляют панель «Курсовая» и ИИ-чат. Тёмная и светлая темы — кнопка ☼/☾ справа вверху. На этом всё — удачи с проектом!": "Modules («Modules → Manage modules…») add the «Coursework» panel and an AI chat. Dark and light themes — the ☼/☾ button at the top right. That's all — good luck with your project!",
+  "Виртуальный помощник Лелик": "Virtual assistant Lelik"
 }

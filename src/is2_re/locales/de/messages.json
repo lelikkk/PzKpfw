@@ -1377,5 +1377,15 @@
   "Страница проекта": "Projektseite",
   "Скопировано": "Kopiert",
   "Перетаскивание — прокрутка, Ctrl+0 — вписать, Ctrl+1…6 — вкладки, двойной щелчок по блоку — его лист.": "Ziehen — Bildlauf, Strg+0 — einpassen, Strg+1…6 — Registerkarten, Doppelklick auf einen Block — sein Blatt.",
-  "Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?": "Den Kursarbeitsbericht erstellt das Modul „Kursarbeitsassistent“. Modulverwaltung öffnen, um es zu installieren, zu aktivieren oder zu aktualisieren (Version 1.3.0 erforderlich)?"
+  "Отчёт по курсовой формирует модуль «Помощник по курсовой». Открыть управление модулями, чтобы установить, включить или обновить его (нужна версия 1.3.0)?": "Den Kursarbeitsbericht erstellt das Modul „Kursarbeitsassistent“. Modulverwaltung öffnen, um es zu installieren, zu aktivieren oder zu aktualisieren (Version 1.3.0 erforderlich)?",
+  "Далее": "Weiter",
+  "Назад": "Zurück",
+  "Привет! Я — Лелик, помощник PzKpfw. Это открытая программа для построения декомпозиций действий: аналог ИС-2 со своим интерфейсом.": "Hallo! Ich bin Lelik, der Assistent von PzKpfw. Das ist ein offener Editor für Zerlegungen von Aktionen: ein IS-2-Nachfolger mit eigener Oberfläche.",
+  "Вкладка «Формирование СПД» — сердце программы: дерево действий и схема с сеткой. Ставьте последовательность, альтернативы и циклы; колесо мыши масштабирует схему.": "Die Registerkarte «SPD-Erzeugung» ist das Herz des Programms: ein Aktionsbaum und ein Rasterschema. Setze Sequenzen, Alternativen und Schleifen; das Mausrad zoomt das Schema.",
+  "«Декомпозиция» показывает полную диаграмму и отдельные листы составных действий (z11, z32…). Схему можно развернуть на весь экран и экспортнуть в SVG.": "«Zerlegung» zeigt das vollständige Diagramm und einzelne Blätter zusammengesetzter Aktionen (z11, z32…). Das Schema lässt sich ganzbildschirmig öffnen und als SVG exportieren.",
+  "Вкладки «Параметры», «Объекты», «Спецификации» и «Матричная диаграмма» — для редактирования данных проекта и наглядной матрицы.": "Die Registerkarten «Parameter», «Objekte», «Spezifikationen» und «Matrixdiagramm» bearbeiten die Projektdaten und zeigen die Matrix.",
+  "Кнопка «☰ Меню» слева вверху открывает боковое меню: новый проект, открытие и сохранение, проверка, экспорт, модули, тема и справка.": "Die Schaltfläche «☰ Menü» oben links öffnet das Seitenmenü: neues Projekt, Öffnen und Speichern, Prüfung, Export, Module, Thema und Hilfe.",
+  "«Проверить проект» сверит файл с правилами ИС-2, а «Экспорт» соберёт отчёт в DOCX, схемы в SVG и матрицу в CSV. Автосохранение и резервные копии не дадут потерять работу.": "«Projekt prüfen» gleicht die Datei mit den IS-2-Regeln ab, und «Export» erstellt einen DOCX-Bericht, SVG-Schemata und eine CSV-Matrix. Autosave und Sicherungen bewahren die Arbeit.",
+  "Модули («Модули → Управление модулями…») добавляют панель «Курсовая» и ИИ-чат. Тёмная и светлая темы — кнопка ☼/☾ справа вверху. На этом всё — удачи с проектом!": "Module («Module → Module verwalten…») fügen das Blatt «Kursarbeit» und einen KI-Chat hinzu. Dunkles und helles Thema — die Taste ☼/☾ oben rechts. Das war's — viel Erfolg!",
+  "Виртуальный помощник Лелик": "Virtueller Assistent Lelik"
 }
