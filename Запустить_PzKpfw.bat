@@ -7,7 +7,7 @@ where py >nul 2>nul
 if %errorlevel%==0 set "PY=py -3"
 %PY% -c "import PySide6.QtWidgets" >nul 2>nul
 if errorlevel 1 (
-  echo Installing Qt ^(PySide6^) for the smooth interface - about 80 MB, only once...
+  echo Installing engine Qt ^(PySide6^) for the smooth interface - about 80 MB, only once...
   %PY% -m pip install --user --disable-pip-version-check -r requirements.txt
 )
 %PY% -m is2_re.app %*
