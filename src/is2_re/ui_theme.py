@@ -107,6 +107,19 @@ def save_assistant_tour_done(done: bool = True) -> bool:
     return _save_preference('assistant_tour_done', bool(done))
 
 
+_ASSISTANT_SKINS = ('pharaoh', 'suit')
+
+
+def load_assistant_skin() -> str:
+    """The assistant's current look; falls back to the pharaoh."""
+    value = _load_preferences().get('assistant_skin', 'pharaoh')
+    return value if value in _ASSISTANT_SKINS else 'pharaoh'
+
+
+def save_assistant_skin(skin: str) -> bool:
+    return _save_preference('assistant_skin', skin if skin in _ASSISTANT_SKINS else 'pharaoh')
+
+
 def load_wheel_zoom() -> bool:
     """Mouse wheel over a diagram: True (default) zooms, False scrolls (zoom with Ctrl)."""
     value = _load_preferences().get('wheel_zoom', True)

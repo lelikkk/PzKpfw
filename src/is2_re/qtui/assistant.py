@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap, QPol
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLabel, QPushButton, QWidget
 
 from ..i18n import tr
-from ..ui_theme import load_assistant_tour_done, save_assistant_tour_done
+from ..ui_theme import load_assistant_skin, load_assistant_tour_done, save_assistant_skin, save_assistant_tour_done
 from . import ASSETS
 from .theme import palette
 
@@ -126,8 +126,9 @@ class Assistant(QWidget):
         self.close_button = QPushButton(self.bubble)
         self.close_button.clicked.connect(self.close_tour)
         self.photo = QLabel(self)
-        self._photo_pix = QPixmap(str(ASSETS / "assistant_pharaoh.png"))
-        self._photo_h = self._photo_pix.height() * PHOTO_W / self._photo_pix.width()
+        self._photo_pix = {skin: QPixmap(str(ASSETS / f"assistant_{skin}.png")) for skin in ("pharaoh", "suit")}
+        self._skin_h = {skin: pix.height() * PHOTO_W / pix.width() for skin, pix in self._photo_pix.items()}
+        self._skin = load_assistant_skin()
         self.setFocusPolicy(Qt.NoFocus)
         self._apply_fonts()
         self._update()
@@ -184,6 +185,13 @@ class Assistant(QWidget):
         self.hide()
         save_assistant_tour_done(True)
 
+    def toggle_skin(self):
+        """Switch between the pharaoh and the suit and remember the choice."""
+        self._skin = "suit" if self._skin == "pharaoh" else "pharaoh"
+        save_assistant_skin(self._skin)
+        if self.isVisible():
+            self._update()
+
     def _update(self):
         self.text.setText(tr(TOUR[self.step]))
         self.text.adjustSize()
@@ -204,7 +212,7 @@ class Assistant(QWidget):
         f = self._scale
         bw = int(BUBBLE_W * f)
         photo_w = int(PHOTO_W * f)
-        photo_h = int(self._photo_h * f)
+        photo_h = int(self._skin_h[self._skin] * f)
         bx = int(BUBBLE_X * f)
         # the text column sits half as far from the bubble's left edge as before,
         # and ends left of the cross
@@ -238,7 +246,7 @@ class Assistant(QWidget):
         # the cross sits well below the slanted top edge, left of the bubble's right corner
         self.close_button.setGeometry(bw - int(24 * f) - close_w, int(14 * f), close_w, int(22 * f))
         # Lelik stands in front of the bubble; its tail points down at his head.
-        self.photo.setPixmap(self._photo_pix.scaledToWidth(photo_w, Qt.SmoothTransformation))
+        self.photo.setPixmap(self._photo_pix[self._skin].scaledToWidth(photo_w, Qt.SmoothTransformation))
         by = int(BUBBLE_Y * f)
         self.photo.setGeometry(0, by + bubble_h - int(24 * f), photo_w, photo_h)
         self.photo.raise_()

@@ -1387,5 +1387,7 @@
   "Кнопка «☰ Меню» слева вверху открывает боковое меню: новый проект, открытие и сохранение, проверка, экспорт, модули, тема и справка.": "The «☰ Menu» button at the top left opens the side menu: new project, open and save, checks, export, modules, theme and help.",
   "«Проверить проект» сверит файл с правилами ИС-2, а «Экспорт» соберёт отчёт в DOCX, схемы в SVG и матрицу в CSV. Автосохранение и резервные копии не дадут потерять работу.": "«Validate project» checks the file against the IS-2 rules, and «Export» builds a DOCX report, SVG diagrams and a CSV matrix. Autosave and backups keep your work safe.",
   "Модули («Модули → Управление модулями…») добавляют панель «Курсовая» и ИИ-чат. Тёмная и светлая темы — кнопка ☼/☾ справа вверху. На этом всё — удачи с проектом!": "Modules («Modules → Manage modules…») add the «Coursework» panel and an AI chat. Dark and light themes — the ☼/☾ button at the top right. That's all — good luck with your project!",
-  "Виртуальный помощник Лелик": "Virtual assistant Lelik"
+  "Виртуальный помощник Лелик": "Virtual assistant Lelik",
+  "Показать экскурсию": "Show the tour",
+  "Сменить облик": "Change the look"
 }
