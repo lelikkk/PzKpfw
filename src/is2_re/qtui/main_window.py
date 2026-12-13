@@ -144,7 +144,8 @@ class SideMenu(QFrame):
         self._fill()
         self._geometry()
         assist = getattr(self.window, "assistant", None)
-        if assist is not None and assist.isVisible():
+        self._assist_was_visible = assist is not None and assist.isVisible()
+        if self._assist_was_visible:
             assist.hide()          # the bubble must not lie over the menu
         self.scrim.show()
         self.scrim.raise_()
@@ -166,6 +167,12 @@ class SideMenu(QFrame):
         self.anim.setStartValue(self.pos())
         self.anim.setEndValue(QPoint(-self.WIDTH, 0))
         self.anim.start()
+        if getattr(self, "_assist_was_visible", False):
+            self._assist_was_visible = False
+            assist = getattr(self.window, "assistant", None)
+            if assist is not None and not assist.isVisible():
+                assist.show()
+                assist.reposition()
 
     def toggle(self):
         self.close_menu() if self.is_open else self.open_menu()
@@ -649,9 +656,11 @@ class MainWindow(QMainWindow):
                 ((("✓ " if hints.enabled() else "") + tr("Подсказки при наведении")), self.toggle_hints),
                 (tr("Классический интерфейс (Дополнительно, XML, граф)…"), self.open_classic),
             ]),
-            (tr("Справка"), [(tr("Виртуальный помощник Лелик"), self.assistant.show_tour),
-                             (tr("Сменить облик"), self.assistant.toggle_skin),
-                             (tr("О программе"), self.about)]),
+            (tr("Виртуальный помощник Лелик"), [
+                (tr("Показать экскурсию"), self.assistant.show_tour),
+                (tr("Сменить облик"), self.assistant.toggle_skin),
+            ]),
+            (tr("Справка"), [(tr("О программе"), self.about)]),
         ]
 
     def _toggle_autosave_to_file(self):

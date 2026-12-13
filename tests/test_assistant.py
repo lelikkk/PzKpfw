@@ -126,9 +126,10 @@ class AssistantTests(unittest.TestCase):
 
     def test_side_menu_offers_the_assistant(self):
         entries = dict(self.window.menu_entries())
-        self.assertIn(tr_help := i18n.tr("Справка"), entries)
-        labels = [text for text, _ in entries[tr_help]]
-        self.assertIn(i18n.tr("Виртуальный помощник Лелик"), labels)
+        self.assertIn(tr_lelik := i18n.tr("Виртуальный помощник Лелик"), entries)
+        labels = [text for text, _ in entries[tr_lelik]]
+        self.assertIn(i18n.tr("Показать экскурсию"), labels)
+        self.assertIn(i18n.tr("Сменить облик"), labels)
 
     def test_menu_item_reopens_the_tour(self):
         self.window.assistant.close_tour()
@@ -157,7 +158,7 @@ class AssistantTests(unittest.TestCase):
         self.pump(0.4)
         body = self.window.side_menu.scroll.widget()          # the menu was refilled, old body gone
         tour = next(b for b in body.findChildren(QPushButton)
-                    if b.text() == i18n.tr("Виртуальный помощник Лелик"))
+                    if b.text() == i18n.tr("Показать экскурсию"))
         tour.click()
         self.pump(0.4)
         self.assertFalse(self.window.side_menu.is_open)

@@ -187,12 +187,13 @@ class Assistant(QWidget):
         save_assistant_tour_done(True)
 
     def toggle_skin(self):
-        """Switch between the pharaoh and the suit and remember the choice."""
+        """Switch between the pharaoh and the suit, remember the choice and show Lelik again."""
         self._skin = "suit" if self._skin == "pharaoh" else "pharaoh"
         save_assistant_skin(self._skin)
-        if self.isVisible():
-            self._update()
-            self.reposition()          # the suit photo is taller: refit the window around it
+        self._update()
+        if not self.isVisible():
+            self.show()
+        self.reposition()
 
     def _update(self):
         self.text.setText(tr(TOUR[self.step]))
