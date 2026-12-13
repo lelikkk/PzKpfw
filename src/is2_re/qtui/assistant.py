@@ -39,7 +39,8 @@ BUBBLE_Y = 2            # and a little lower, so it keeps clear of the line abov
 PHOTO_W = 232           # width of Lelik under the bubble
 BODY_FRACTION = 0.78    # the share of the bubble picture that is the white body; the rest is the tail
 OUTLINE_W = 2.6        # outline width of the bubble, in pixels at scale 1
-_MIN_SCALE = 0.45       # in a very small window the assistant shrinks instead of covering the toolbar
+_MIN_SCALE = 0.40       # in a very small window the assistant shrinks instead of covering the toolbar
+_TOP_CLEAR = 74         # the two toolbar rows at the top stay free, even in a short window
 _INK = "#23243a"        # the bubble is white in both themes, so its text stays dark
 
 
@@ -191,6 +192,7 @@ class Assistant(QWidget):
         save_assistant_skin(self._skin)
         if self.isVisible():
             self._update()
+            self.reposition()          # the suit photo is taller: refit the window around it
 
     def _update(self):
         self.text.setText(tr(TOUR[self.step]))
@@ -277,11 +279,13 @@ class Assistant(QWidget):
         # instead of covering the buttons
         # the scale is computed from the unscaled size, so a short window shrinks Lelik enough
         # for the whole photo to stay inside the window instead of cutting him off
-        room = vis_h - bar_h - 90
+        room = vis_h - bar_h - _TOP_CLEAR - 4
         h1 = max(self.height() / max(self._scale, 0.01), 1)
         w1 = max(self.width() / max(self._scale, 0.01), 1)
-        scale = min(1.0, room / h1, vis_w / (w1 + 28))
-        scale = max(scale, _MIN_SCALE)
+        fit = min(room / h1, vis_w / (w1 + 28))
+        scale = min(1.0, fit)
+        if fit >= _MIN_SCALE:            # the floor only binds while the figure still fits
+            scale = max(scale, _MIN_SCALE)
         if abs(scale - self._scale) > 0.01:
             self._scale = scale
             self._apply_fonts()
@@ -294,7 +298,9 @@ class Assistant(QWidget):
         else:
             work_bottom = vis_h - bar_h
         old = self.geometry()
-        self.move(16, max(0, work_bottom - self.height() - 26))
+        # in a short window the bubble may not climb over the toolbar rows: it sits as low as
+        # the working area allows and shrinks (above) rather than covering the buttons
+        self.move(16, max(_TOP_CLEAR, work_bottom - self.height() - 12))
         self._repaint_behind(old)
         self.raise_()
 

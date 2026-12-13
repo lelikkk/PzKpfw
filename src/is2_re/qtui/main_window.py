@@ -99,12 +99,37 @@ class SideMenu(QFrame):
                 item.setProperty("menuItem", True)
                 item.setCursor(Qt.PointingHandCursor)
                 item.setToolTip(text)
-                item.setEnabled(callback is not None)
-                if callback is not None:
-                    item.clicked.connect(lambda _c=False, f=callback: self._choose(f))
+                if isinstance(callback, list):
+                    # a submenu: the item unfolds its children in place instead of firing at once
+                    children = []
+                    item.setProperty("submenu", True)
+                    item.setText("▸ " + text)
+                    item.clicked.connect(lambda _c=False, it=item, kids=children: self._toggle_submenu(it, kids))
+                else:
+                    item.setEnabled(callback is not None)
+                    if callback is not None:
+                        item.clicked.connect(lambda _c=False, f=callback: self._choose(f))
                 layout.addWidget(item)
+                if isinstance(callback, list):
+                    for sub_text, sub_callback in callback:
+                        child = QPushButton(sub_text)
+                        child.setProperty("menuItem", True)
+                        child.setProperty("subItem", True)
+                        child.setCursor(Qt.PointingHandCursor)
+                        child.setToolTip(sub_text)
+                        child.clicked.connect(lambda _c=False, f=sub_callback: self._choose(f))
+                        child.hide()
+                        children.append(child)
+                        layout.addWidget(child)
         layout.addStretch(1)
         self.scroll.setWidget(body)
+
+    def _toggle_submenu(self, item, children):
+        """Open or close a submenu in place; the arrow shows its state."""
+        opening = not children[0].isVisible()
+        for child in children:
+            child.setVisible(opening)
+        item.setText(("▾ " if opening else "▸ ") + item.text().lstrip("▸▾ "))
 
     def _choose(self, callback):
         self.close_menu()

@@ -139,6 +139,49 @@ class AssistantTests(unittest.TestCase):
         self.assertTrue(self.window.assistant.isVisible())
         self.assertEqual(self.window.assistant.counter.text(), f"1 / {len(TOUR)}")
 
+    def test_submenu_unfolds_and_both_items_work(self):
+        from PySide6.QtWidgets import QPushButton
+        self.window.assistant.close_tour()
+        self.pump()
+        self.window.toggle_menu()
+        self.pump(0.4)
+        self.assertFalse(self.window.assistant.isVisible())   # the bubble hides under the menu
+        body = self.window.side_menu.scroll.widget()
+        parent = next(b for b in body.findChildren(QPushButton) if b.property("submenu"))
+        parent.click()
+        self.pump()
+        kids = [b for b in body.findChildren(QPushButton) if b.property("subItem") and b.isVisible()]
+        self.assertEqual(len(kids), 2)
+        kids[1].click()                                       # «Сменить облик»
+        self.pump(0.3)
+        self.assertFalse(self.window.side_menu.is_open)
+        self.assertEqual(self.window.assistant._skin, "suit")
+        self.window.toggle_menu()
+        self.pump(0.4)
+        body = self.window.side_menu.scroll.widget()          # the menu was refilled, old body gone
+        parent = next(b for b in body.findChildren(QPushButton) if b.property("submenu"))
+        parent.click()
+        self.pump()
+        kids = [b for b in body.findChildren(QPushButton) if b.property("subItem") and b.isVisible()]
+        kids[0].click()                                       # «Показать экскурсию»
+        self.pump(0.4)
+        self.assertFalse(self.window.side_menu.is_open)
+        self.assertTrue(self.window.assistant.isVisible())
+
+    def test_ctrl_h_returns_the_assistant_after_the_menu(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        self.window.assistant.close_tour()
+        self.pump()
+        self.window.toggle_menu()
+        self.pump(0.4)
+        self.assertFalse(self.window.assistant.isVisible())
+        self.window.side_menu.close_menu()
+        self.pump(0.4)
+        QTest.keyClick(self.window, Qt.Key_H, Qt.ControlModifier)
+        self.pump(0.4)
+        self.assertTrue(self.window.assistant.isVisible())
+
 
 if __name__ == "__main__":
     unittest.main()

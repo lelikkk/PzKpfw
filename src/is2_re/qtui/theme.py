@@ -108,6 +108,7 @@ QFrame#SideMenu {{ background: {p['surface']}; border-right: 1px solid {p['borde
 QFrame#Dock {{ background: {p['bg']}; border-left: 1px solid {p['border']}; }}
 QPushButton[menuItem="true"] {{ text-align: left; background: transparent; border: none; padding: 0 12px; min-height: 32px; max-height: 32px; border-radius: 2px; }}
 QPushButton[menuItem="true"]:hover {{ background: {p['selected']}; }}
+QPushButton[menuItem="true"][subItem="true"] {{ padding-left: 28px; }}
 QLabel[menuHeading="true"] {{ color: {p['accent']}; font-size: 8.5pt; font-weight: 700; padding: 6px 12px 3px 12px; }}
 QFrame[menuRule="true"] {{ background: {p['border']}; border: none; min-height: 1px; max-height: 1px; margin: 8px 6px 2px 6px; }}
 QPushButton[history="true"] {{ font-weight: 600; padding: 0 12px; }}
