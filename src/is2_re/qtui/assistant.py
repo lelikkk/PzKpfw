@@ -301,7 +301,7 @@ class Assistant(QWidget):
         old = self.geometry()
         # in a short window the bubble may not climb over the toolbar rows: it sits as low as
         # the working area allows and shrinks (above) rather than covering the buttons
-        self.move(16, max(_TOP_CLEAR, work_bottom - self.height() - 12))
+        self.move(16, max(_TOP_CLEAR, work_bottom - self.height() - 26))
         self._repaint_behind(old)
         self.raise_()
 
