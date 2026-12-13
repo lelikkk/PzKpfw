@@ -112,12 +112,12 @@ _ASSISTANT_SKINS = ('pharaoh', 'suit')
 
 def load_assistant_skin() -> str:
     """The assistant's current look; falls back to the pharaoh."""
-    value = _load_preferences().get('assistant_skin', 'pharaoh')
-    return value if value in _ASSISTANT_SKINS else 'pharaoh'
+    value = _load_preferences().get('assistant_skin', 'suit')
+    return value if value in _ASSISTANT_SKINS else 'suit'
 
 
 def save_assistant_skin(skin: str) -> bool:
-    return _save_preference('assistant_skin', skin if skin in _ASSISTANT_SKINS else 'pharaoh')
+    return _save_preference('assistant_skin', skin if skin in _ASSISTANT_SKINS else 'suit')
 
 
 def load_wheel_zoom() -> bool:

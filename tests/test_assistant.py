@@ -56,7 +56,7 @@ class AssistantTests(unittest.TestCase):
         assistant = self.window.assistant
         self.assertTrue(assistant.isVisible())
         self.assertEqual(assistant.counter.text(), f"1 / {len(TOUR)}")
-        self.assertEqual(assistant.text.text(), i18n.tr(TOUR[0]))
+        self.assertEqual(assistant.text.text(), assistant._line(0))
         # bottom left, above the status bar and inside the visible screen (the offscreen window
         # may hang below the screen, as a real one can too)
         self.assertLess(assistant.x(), 60)
@@ -150,10 +150,11 @@ class AssistantTests(unittest.TestCase):
         body = self.window.side_menu.scroll.widget()
         look = next(b for b in body.findChildren(QPushButton)
                     if b.text() == i18n.tr("Сменить облик"))
+        before = self.window.assistant._skin
         look.click()
         self.pump(0.3)
         self.assertFalse(self.window.side_menu.is_open)
-        self.assertEqual(self.window.assistant._skin, "suit")
+        self.assertNotEqual(self.window.assistant._skin, before)
         self.window.toggle_menu()
         self.pump(0.4)
         body = self.window.side_menu.scroll.widget()          # the menu was refilled, old body gone

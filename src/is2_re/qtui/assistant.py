@@ -195,8 +195,15 @@ class Assistant(QWidget):
             self.show()
         self.reposition()
 
+    def _line(self, step: int) -> str:
+        """The tour line for a step; on the suit the greeting names Sam instead of Lelik."""
+        line = tr(TOUR[step])
+        if step == 0 and self._skin == "suit":
+            line = line.replace(tr("Лелик"), tr("Сэм"))
+        return line
+
     def _update(self):
-        self.text.setText(tr(TOUR[self.step]))
+        self.text.setText(self._line(self.step))
         self.text.adjustSize()
         self.counter.setText(f"{self.step + 1} / {len(TOUR)}")
         self.back.setText("‹ " + tr("Назад"))
@@ -223,11 +230,11 @@ class Assistant(QWidget):
         text_w = bw - int(88 * f)
         # The bubble keeps one height for the whole tour: the tallest line decides it.
         text_h = 0
-        for line in TOUR:
-            self.text.setText(tr(line))
+        for i, _line in enumerate(TOUR):
+            self.text.setText(self._line(i))
             self.text.setGeometry(text_x, int(26 * f), text_w, 10000)
             text_h = max(text_h, self.text.sizeHint().height())
-        self.text.setText(tr(TOUR[self.step]))
+        self.text.setText(self._line(self.step))
         body_h = text_h + int(26 * f) + int(40 * f)    # top margin and the row of arrows inside the white body
         bubble_h = max(body_h, round(body_h / BODY_FRACTION))
         old = self.geometry()
